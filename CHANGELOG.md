@@ -8,6 +8,8 @@ once a first tagged release is cut.
 
 ## [Unreleased]
 
+## [0.2.6] - 2026-11-29
+
 ### Fixed
 
 - Keys sent as multi-byte escape sequences (arrows, Home/End, function
