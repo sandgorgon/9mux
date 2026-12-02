@@ -8,6 +8,14 @@ once a first tagged release is cut.
 
 ## [Unreleased]
 
+### Fixed
+
+- Closing a pane with `x` now shows the focus right away. Focus lands on
+  the title bar of the pane that took its place (or the previous pane's,
+  if the last one closed), with its `▶` marker and `CMD` tag. Before, no
+  pane looked focused until the next key, and closing the last pane left
+  focus in the previous pane's content instead of on a title bar.
+
 ## [0.2.6] - 2026-11-29
 
 ### Fixed

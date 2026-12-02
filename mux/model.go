@@ -46,6 +46,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -391,10 +392,22 @@ func (m *Model) appendTopLevelRow(leaf *splitNode) {
 // already runs for any other tree shrink. Closing the last remaining
 // pane quits, the same way the quit button already does — there's no
 // sensible empty-screen state to design for instead.
+//
+// Focus is requested explicitly onto the title bar of the pane that
+// takes the closed one's place (the next in paneOrder, else the new
+// last), rather than left to tui's keep-the-same-index clamping. Beyond
+// picking a consistent spot (clamping put focus on the previous pane's
+// content when the last pane closed), the request is what makes the
+// focus marker show right away: tui reports the focused key one render
+// behind (see SetFocusedKey), so the single render after a tree-shrinking
+// Update still names the closed pane's title bar and no pane would look
+// focused until the next key. The render applyFocusRequest triggers
+// reads the key from the new tree instead.
 func (m Model) closePane(id int) (Model, tui.Cmd) {
 	if m.find(id) == nil {
 		return m, nil
 	}
+	pos := slices.Index(m.paneOrder(), id)
 	panes := make([]*paneState, 0, len(m.panes))
 	for _, p := range m.panes {
 		if p.id != id {
@@ -408,6 +421,10 @@ func (m Model) closePane(id int) (Model, tui.Cmd) {
 	}
 	if len(m.root.children) == 0 {
 		return m, tui.Quit()
+	}
+	if n := len(m.paneOrder()); n > 0 {
+		pos = min(max(pos, 0), n-1)
+		m.focusReq = m.controlStripFocusables() + pos*2 + 1 // title index, stored +1
 	}
 	return m, nil
 }

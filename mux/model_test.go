@@ -1668,3 +1668,42 @@ func TestBrowsePaneContentHintIsShiftTab(t *testing.T) {
 		t.Fatalf("Shift+Tab from the browse pane's content should land on its title bar:\n%s", buf)
 	}
 }
+
+// TestCloseShowsFocusMarkerImmediately: closing a pane with 'x' lands on
+// the title bar of the pane that took its place (the previous pane when
+// the last one closes), and the very first frame after the close already
+// shows it in CMD mode — no further render or key needed. tui reports the
+// focused key one render late, so without closePane's explicit focus
+// request that frame showed no pane as focused at all.
+func TestCloseShowsFocusMarkerImmediately(t *testing.T) {
+	for _, tc := range []struct {
+		closePos int
+		wantMark string
+	}{
+		{0, "▶ [1] ▾ bbb"},
+		{1, "▶ [2] ▾ ccc"},
+		{2, "▶ [2] ▾ bbb"},
+	} {
+		m := newTestModel(testSpec("aaa"), testSpec("bbb"), testSpec("ccc"))
+		app := tui.NewApp(m, 100, 30)
+		if !app.SetFocus(paneTitleIndex(m, tc.closePos)) {
+			t.Fatalf("could not focus title bar %d", tc.closePos)
+		}
+		forceRenders(app, 1)
+		for _, cmd := range app.HandleInput(input.KeyEvent{Rune: 'x'}) {
+			if cmd != nil {
+				if msg := cmd(); msg != nil {
+					app.Dispatch(msg)
+				}
+			}
+		}
+		buf := app.Buffer().String()
+		if strings.Contains(buf, "[3]") {
+			t.Errorf("closing pane %d: still three panes:\n%s", tc.closePos, buf)
+		}
+		if !strings.Contains(buf, tc.wantMark) || !strings.Contains(buf, "CMD") {
+			t.Errorf("closing pane %d: want %q in the first frame after close:\n%s", tc.closePos, tc.wantMark, buf)
+		}
+		app.Close()
+	}
+}
