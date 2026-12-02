@@ -8,6 +8,8 @@ once a first tagged release is cut.
 
 ## [Unreleased]
 
+## [0.2.7] - 2026-12-01
+
 ### Fixed
 
 - Closing a pane with `x` now shows the focus right away. Focus lands on
