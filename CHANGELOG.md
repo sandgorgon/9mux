@@ -8,6 +8,15 @@ once a first tagged release is cut.
 
 ## [Unreleased]
 
+### Fixed
+
+- Colors now work under WSL in Windows Terminal. Before, the terminal
+  dropped every color change 9mux sent, so focus highlights stayed in
+  panes focus had left, and resizing the window repainted only part of
+  the screen. This comes from upgrading tui to v0.14.1, which writes
+  colors in the form ConPTY understands (`48;2;r;g;b` instead of
+  `48:2:r:g:b`).
+
 ## [0.2.8] - 2026-12-01
 
 ### Fixed
