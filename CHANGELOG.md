@@ -8,6 +8,8 @@ once a first tagged release is cut.
 
 ## [Unreleased]
 
+## [0.2.9] - 2026-12-01
+
 ### Fixed
 
 - Colors now work under WSL in Windows Terminal. Before, the terminal
