@@ -435,10 +435,17 @@ func (m Model) closePane(id int) (Model, tui.Cmd) {
 // the remaining child into its grandparent's child list, changing that
 // child's parent from reconcile's point of view even though the child
 // keeps its own stable key, exactly appendTopLevelRow's promote-a-leaf
-// risk, just in reverse. A leftover single-child (or, once nested
-// splits exist, empty) interior node is harmless: Box lays out however
-// many children it actually has, so a lone child still gets the whole
-// available space.
+// risk, just in reverse. A leftover single-child interior node is
+// harmless: Box lays out however many children it actually has, so a
+// lone child still gets the whole available space.
+//
+// An interior node left with *no* children is different and is dropped
+// from its parent: it would otherwise keep its weight there and lay out
+// as a blank region the remaining panes never reclaim (closing both
+// halves of a split did exactly that). Dropping it moves no surviving
+// node to a new parent, so it carries none of the unwrap risk above.
+// The root itself is never dropped — closePane checks it for no
+// children to know the last pane closed.
 func removeLeafFromTree(n *splitNode, paneID int) *splitNode {
 	if n == nil {
 		return nil
@@ -451,9 +458,11 @@ func removeLeafFromTree(n *splitNode, paneID int) *splitNode {
 	}
 	kept := make([]splitChild, 0, len(n.children))
 	for _, c := range n.children {
-		if updated := removeLeafFromTree(c.node, paneID); updated != nil {
-			kept = append(kept, splitChild{weight: c.weight, node: updated})
+		updated := removeLeafFromTree(c.node, paneID)
+		if updated == nil || (updated.paneID == 0 && len(updated.children) == 0) {
+			continue
 		}
+		kept = append(kept, splitChild{weight: c.weight, node: updated})
 	}
 	n.children = kept
 	return n

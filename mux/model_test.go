@@ -1707,3 +1707,30 @@ func TestCloseShowsFocusMarkerImmediately(t *testing.T) {
 		app.Close()
 	}
 }
+
+// TestClosingEveryPaneInASplitReclaimsItsSpace: closing both halves of a
+// split used to leave the now-empty split node in the tree, still holding
+// its weight, so it laid out as a blank region the remaining pane never
+// grew into. The emptied node must be dropped — nested ones included —
+// and the survivor must fill the screen.
+func TestClosingEveryPaneInASplitReclaimsItsSpace(t *testing.T) {
+	m := newTestModel(testSpec("aaa"), testSpec("bbb"))
+	app := tui.NewApp(m, 60, 20)
+	defer app.Close()
+	idB := m.panes[1].id
+	idC, idD := m.nextID+1, m.nextID+2
+	app.Dispatch(splitPaneMsg{id: idB, dir: layout.Horizontal, spec: testSpec("ccc")})
+	app.Dispatch(splitPaneMsg{id: idC, dir: layout.Vertical, spec: testSpec("ddd")})
+	for _, id := range []int{idD, idB, idC} {
+		app.Dispatch(closePaneMsg{id: id})
+	}
+
+	buf := app.Buffer()
+	if s := buf.String(); strings.Contains(s, "[2]") || !strings.Contains(s, "aaa") {
+		t.Fatalf("expected only pane aaa left:\n%s", s)
+	}
+	// The survivor's bottom frame edge sits on the screen's last row.
+	if c := buf.At(0, buf.Height-1); c.Rune != '└' {
+		t.Fatalf("pane aaa should reach the bottom row, found %q there:\n%s", c.Rune, buf.String())
+	}
+}

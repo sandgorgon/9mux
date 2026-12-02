@@ -8,6 +8,12 @@ once a first tagged release is cut.
 
 ## [Unreleased]
 
+### Fixed
+
+- Closing every pane inside a split (for example both halves after
+  pressing `d` or `r`) no longer leaves a blank area behind. The
+  remaining panes now grow to fill the space.
+
 ## [0.2.7] - 2026-12-01
 
 ### Fixed
