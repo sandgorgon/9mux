@@ -8,6 +8,8 @@ once a first tagged release is cut.
 
 ## [Unreleased]
 
+## [0.2.8] - 2026-12-01
+
 ### Fixed
 
 - Closing every pane inside a split (for example both halves after
