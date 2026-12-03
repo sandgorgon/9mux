@@ -21,11 +21,7 @@ import (
 // border to show focus — Paint fills the whole cell with style(), not
 // just the label's own width, which is what makes it read as a
 // continuous bar instead of colored text floating on the terminal's
-// own background. fill is normally ' ' (every control-strip button,
-// and a minimized pane's title bar); a pane's own title bar uses '─'
-// instead when expanded, since it doubles as a bordered pane's top
-// border line — see paneNode, which is the only caller that varies
-// this from ' '.
+// own background.
 //
 // baseStyle, when labelOnlyHighlight is true, scopes the *highlighted*
 // style to just the label's own cells: past the label, the fill always
@@ -49,15 +45,14 @@ import (
 // independent of the label's length, so a full-cell focused fill would
 // turn the whole row into one solid-colored block instead of reading
 // as a highlight on the focus target specifically.
-func flatFocusable(key any, label string, fill rune, labelOnlyHighlight bool, baseStyle cell.Style, style func(focused bool) cell.Style, onEvent func(input.Event) tui.Msg) tui.Node {
-	return tui.Component(key, flatFocusableProps{label: label, fill: fill, labelOnlyHighlight: labelOnlyHighlight, baseStyle: baseStyle, style: style, onEvent: onEvent}, func() tui.Widget {
+func flatFocusable(key any, label string, labelOnlyHighlight bool, baseStyle cell.Style, style func(focused bool) cell.Style, onEvent func(input.Event) tui.Msg) tui.Node {
+	return tui.Component(key, flatFocusableProps{label: label, labelOnlyHighlight: labelOnlyHighlight, baseStyle: baseStyle, style: style, onEvent: onEvent}, func() tui.Widget {
 		return &flatFocusableWidget{}
 	})
 }
 
 type flatFocusableProps struct {
 	label              string
-	fill               rune
 	labelOnlyHighlight bool
 	baseStyle          cell.Style
 	style              func(focused bool) cell.Style
@@ -66,7 +61,6 @@ type flatFocusableProps struct {
 
 type flatFocusableWidget struct {
 	label              string
-	fill               rune
 	labelOnlyHighlight bool
 	baseStyle          cell.Style
 	style              func(focused bool) cell.Style
@@ -77,7 +71,7 @@ type flatFocusableWidget struct {
 func (w *flatFocusableWidget) Reconcile(props any) bool {
 	p := props.(flatFocusableProps)
 	changed := w.label != p.label
-	w.label, w.fill, w.labelOnlyHighlight, w.baseStyle, w.style, w.onEvent = p.label, p.fill, p.labelOnlyHighlight, p.baseStyle, p.style, p.onEvent
+	w.label, w.labelOnlyHighlight, w.baseStyle, w.style, w.onEvent = p.label, p.labelOnlyHighlight, p.baseStyle, p.style, p.onEvent
 	return changed
 }
 
@@ -96,7 +90,7 @@ func (w *flatFocusableWidget) Paint(p *cell.Painter) {
 	// labelOnlyHighlight widget while actually highlighted — see this
 	// function's doc comment for why baseStyle, not style(false), is
 	// what makes that comparison possible at all.
-	p.Fill(0, 0, width, height, w.fill, fillSt)
+	p.Fill(0, 0, width, height, ' ', fillSt)
 	p.Text(0, 0, w.label, textSt)
 }
 
@@ -128,14 +122,10 @@ func barFill(style cell.Style) tui.Node {
 }
 
 // divider is a keyed barFillWidget instance filled with fill (a rule
-// glyph — see renderSplit's call site for which one, chosen by split
-// direction) rather than barFill's plain space: a same-color blank bar
-// with no glyph at all reads as empty space rather than a deliberate
-// divider, since its background is the same theme.Border an unfocused
-// title bar already uses and there's no text to distinguish it.
-// barFill's own single hardcoded key is fine where it's the only
-// instance in its parent Box (the control strip's trailing space);
-// renderSplit's dividers between split panes need one per gap, in the
+// glyph, '│' between side-by-side panes — see renderSplit) rather than
+// barFill's plain space. barFill's own single hardcoded key is fine
+// where it's the only instance in its parent Box (the control strip's
+// trailing space); renderSplit's dividers need one per gap, in the
 // same parent Box, so each needs its own distinct key.
 func divider(key any, style cell.Style, fill rune) tui.Node {
 	return tui.Component(key, barFillProps{style: style, fill: fill}, func() tui.Widget {

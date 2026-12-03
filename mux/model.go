@@ -201,7 +201,7 @@ type Model struct {
 	root        *splitNode // the pane-layout tree; see splitNode's doc comment
 	nextSplitID int
 	presets     []config.Preset // for the control strip's "+" buttons and the split-flow digit picker
-	theme       style.Theme     // for the control strip / title bar background bars — see barStyle
+	theme       style.Theme     // for the help modal and Terminal's scrollback indicator; bars use fixed colors — see barStyle
 
 	// nextSplitDir is the direction the next control-strip "+" addition
 	// splits along — see addPaneMsg's handling in Update. Alternated
@@ -954,9 +954,13 @@ func (m Model) View() tui.Node {
 }
 
 // renderSplit renders n recursively: a leaf becomes that pane's own
-// Node (already stably keyed by paneNode itself, which now also draws
-// that pane's own box-drawing frame); an interior split becomes a Box
-// along n.dir, one child per entry in n.children, keyed by n's own id.
+// Node (already stably keyed by paneNode itself); an interior split
+// becomes a Box along n.dir, one child per entry in n.children, keyed
+// by n's own id. Side-by-side children (a Horizontal split) get a
+// one-column '│' divider between them, since panes have no frame of
+// their own; stacked ones need none, as each pane's title bar already
+// separates it from the one above. While a pane is zoomed there are no
+// dividers at all: zoom shows only the zoomed pane and its title bar.
 // numbers is View()'s once-per-frame pane-number map, threaded down so
 // paneNode can show a "[F#]" label without each leaf re-walking the
 // whole tree itself.
@@ -974,7 +978,11 @@ func (m Model) renderSplit(n *splitNode, numbers map[int]int, canMinimize bool) 
 	}
 	childCanMinimize := n.dir == layout.Vertical
 	var children []tui.BoxChild
-	for _, c := range n.children {
+	for i, c := range n.children {
+		if i > 0 && n.dir == layout.Horizontal && m.zoomedID == 0 {
+			children = append(children, tui.Child(layout.Length(1),
+				divider(fmt.Sprintf("%s-div-%d", splitKey(n.id), i), cell.Style{Fg: barIdle}, '│')))
+		}
 		children = append(children, tui.Child(m.childConstraint(c, childCanMinimize), m.renderSplit(c.node, numbers, childCanMinimize)))
 	}
 	return tui.Box(n.dir, children...).Key(splitKey(n.id))
@@ -1025,13 +1033,12 @@ func (m Model) childConstraint(c splitChild, canMinimize bool) layout.Constraint
 }
 
 // paneMinCells is '-' resize's absolute floor, in cells, along
-// whichever axis is being squeezed — see childConstraint. An expanded
-// pane's own frame (see paneNode) always spends 1 cell on a border/
-// title row or column at each end, so the smallest size that still
-// shows any actual content is 1 (top border/title) + 1 (content) + 1
-// (bottom border) along a Vertical squeeze, or symmetrically along a
-// Horizontal one.
-const paneMinCells = 3
+// whichever axis is being squeezed — see childConstraint. A pane (see
+// paneNode) spends one row on its title bar, so the smallest size that
+// still shows any actual content is 1 (title) + 1 (content) along a
+// Vertical squeeze; along a Horizontal one the same 2 columns keep a
+// sliver of the title readable beside a column of content.
+const paneMinCells = 2
 
 // subtreeContainsPane reports whether paneID appears anywhere in n's
 // subtree — see childConstraint.
@@ -1080,28 +1087,43 @@ func (m Model) controlStrip() tui.Node {
 	return tui.Box(layout.Horizontal, children...).Key("control-strip")
 }
 
+// Every bar (the control strip and each pane's title bar) draws bold
+// white text on one of these backgrounds, in both themes. The text used
+// to be left at the terminal's own default color, which is dark on many
+// terminals and hard to read on these bars. White needs deep
+// backgrounds: the dark theme's own Focus/Secondary/Accent are pastels
+// white reads at only 2.4-2.9:1 against, so the bars take the light
+// theme's deeper shades of the same hues instead, and the dark theme's
+// grey for an unfocused bar (the light theme's is too pale). WCAG
+// contrast against white is noted on each.
+var (
+	barText       = cell.RGBColor(255, 255, 255)
+	barIdle       = style.DefaultDark().Border     // grey, 5.1:1
+	barFocus      = style.DefaultLight().Focus     // blue, 5.3:1
+	barCmd        = style.DefaultLight().Secondary // purple, 6.9:1
+	barStripFocus = style.DefaultLight().Accent    // teal, 4.9:1
+	barExited     = style.DefaultLight().Error     // red, 9.1:1
+)
+
 // barStyle is the background-filled style for a pane's own title bar:
-// theme.Border (a muted, structural color) unfocused, theme.Focus when
-// focused. Foreground is left at the terminal's own default rather
-// than an explicit theme color, so text stays legible regardless of
-// exactly which accent the terminal renders theme.Border/Focus as.
+// barIdle unfocused, barFocus when focused.
 func (m Model) barStyle(focused bool) cell.Style {
-	bg := m.theme.Border
+	bg := barIdle
 	if focused {
-		bg = m.theme.Focus
+		bg = barFocus
 	}
-	return cell.Style{Bg: bg, Attr: cell.AttrBold}
+	return cell.Style{Fg: barText, Bg: bg, Attr: cell.AttrBold}
 }
 
 // controlStripStyle is the control strip's own bar color — deliberately
-// distinct from both barStyle/theme.Border (an unfocused pane title/
-// border) and theme.Focus (a focused one), so the always-visible
+// distinct from both barStyle's barIdle (an unfocused pane title) and
+// barFocus (a focused one), so the always-visible
 // top-level toolbar reads as a different, more prominent layer of
 // chrome than any pane title, focused or not.
 //
-// Focus swaps to a second solid background (theme.Accent) rather than
+// Focus swaps to a second solid background (barStripFocus) rather than
 // toggling cell.AttrReverse on top of a fixed one, the same way
-// barStyle swaps between theme.Border/theme.Focus instead of using
+// barStyle swaps between barIdle/barFocus instead of using
 // reverse video: SGR reverse (7/27) is real-time computed into fg/bg by
 // ConPTY (the pty layer under WSL2's console interop and Windows
 // Terminal) rather than tracked as a persistent attribute, and a
@@ -1110,11 +1132,11 @@ func (m Model) barStyle(focused bool) cell.Style {
 // explicit two-color swap needs no attribute-state memory on the
 // terminal's part, so it doesn't depend on that being right.
 func (m Model) controlStripStyle(focused bool) cell.Style {
-	bg := m.theme.Secondary
+	bg := barCmd
 	if focused {
-		bg = m.theme.Accent
+		bg = barStripFocus
 	}
-	return cell.Style{Bg: bg, Attr: cell.AttrBold}
+	return cell.Style{Fg: barText, Bg: bg, Attr: cell.AttrBold}
 }
 
 // InitialFocusAdvances is how many synthetic Tab presses cmd/9mux's
@@ -1128,7 +1150,7 @@ func (m Model) InitialFocusAdvances() int {
 }
 
 func (m Model) addPaneButton(label string, spec Spec) tui.Node {
-	return flatFocusable("btn-"+label, " "+label+" ", ' ', false, cell.Style{}, m.controlStripStyle,
+	return flatFocusable("btn-"+label, " "+label+" ", false, cell.Style{}, m.controlStripStyle,
 		func(e input.Event) tui.Msg {
 			if !clicked(e) {
 				return nil
@@ -1138,7 +1160,7 @@ func (m Model) addPaneButton(label string, spec Spec) tui.Node {
 }
 
 func (m Model) helpButton() tui.Node {
-	return flatFocusable("help-btn", " help ", ' ', false, cell.Style{}, m.controlStripStyle,
+	return flatFocusable("help-btn", " help ", false, cell.Style{}, m.controlStripStyle,
 		func(e input.Event) tui.Msg {
 			if !clicked(e) {
 				return nil
@@ -1148,7 +1170,7 @@ func (m Model) helpButton() tui.Node {
 }
 
 func (m Model) themeButton() tui.Node {
-	return flatFocusable("theme-btn", " theme ", ' ', false, cell.Style{}, m.controlStripStyle,
+	return flatFocusable("theme-btn", " theme ", false, cell.Style{}, m.controlStripStyle,
 		func(e input.Event) tui.Msg {
 			if !clicked(e) {
 				return nil
@@ -1158,7 +1180,7 @@ func (m Model) themeButton() tui.Node {
 }
 
 func (m Model) quitButton() tui.Node {
-	return flatFocusable("quit-btn", " quit ", ' ', false, cell.Style{}, m.controlStripStyle,
+	return flatFocusable("quit-btn", " quit ", false, cell.Style{}, m.controlStripStyle,
 		func(e input.Event) tui.Msg {
 			if !clicked(e) {
 				return nil
@@ -1254,12 +1276,7 @@ func (m Model) paneNode(p *paneState, number int, canMinimize bool) tui.Node {
 		focusMarker = "● "
 	}
 	label = focusMarker + label
-	collapsed := canMinimize && p.minimized
-	titleFill := ' '
-	if !collapsed {
-		titleFill = '─'
-	}
-	titleBar := flatFocusable(paneKey(id, "title"), label, titleFill, true, m.titleStyle(p, false),
+	titleBar := flatFocusable(paneKey(id, "title"), label, true, m.titleStyle(p, false),
 		func(focused bool) cell.Style {
 			// focused is this title bar's own focus, as opposed to
 			// paneHasFocus (focus anywhere in the pane, content included).
@@ -1338,38 +1355,14 @@ func (m Model) paneNode(p *paneState, number int, canMinimize bool) tui.Node {
 		}).Key(paneKey(id, "term"))
 	}
 
-	if collapsed {
-		return tui.Box(layout.Vertical,
-			tui.Child(layout.Length(1), titleBar),
-			tui.Child(layout.Fill(1), content),
-		).Key(paneKey(id, "box"))
-	}
-
-	// The frame lights up in the focus color while the content has
-	// focus, outlining where keys go; on the title bar only the bar
-	// itself is lit, so in both states the highlighted part is the
-	// part that receives keystrokes.
-	borderStyle := cell.Style{Bg: m.theme.Border}
-	if contentFocused {
-		borderStyle.Bg = m.theme.Focus
-	}
-	corner := func(part string, r rune) tui.Node { return divider(paneKey(id, part), borderStyle, r) }
+	// No frame: a pane is its title bar over its content. The title bar
+	// carries every focus cue (its highlight, the ●/▶ marker, CMD), and
+	// side-by-side panes are kept apart by renderSplit's dividers. A
+	// minimized pane is the same Box squeezed to one row, so minimizing
+	// never reparents the content (or its live pty).
 	return tui.Box(layout.Vertical,
-		tui.Child(layout.Length(1), tui.Box(layout.Horizontal,
-			tui.Child(layout.Length(1), corner("tl", '┌')),
-			tui.Child(layout.Fill(1), titleBar),
-			tui.Child(layout.Length(1), corner("tr", '┐')),
-		).Key(paneKey(id, "topborder"))),
-		tui.Child(layout.Fill(1), tui.Box(layout.Horizontal,
-			tui.Child(layout.Length(1), divider(paneKey(id, "left"), borderStyle, '│')),
-			tui.Child(layout.Fill(1), content),
-			tui.Child(layout.Length(1), divider(paneKey(id, "right"), borderStyle, '│')),
-		).Key(paneKey(id, "middle"))),
-		tui.Child(layout.Length(1), tui.Box(layout.Horizontal,
-			tui.Child(layout.Length(1), corner("bl", '└')),
-			tui.Child(layout.Fill(1), divider(paneKey(id, "bottom"), borderStyle, '─')),
-			tui.Child(layout.Length(1), corner("br", '┘')),
-		).Key(paneKey(id, "botborder"))),
+		tui.Child(layout.Length(1), titleBar),
+		tui.Child(layout.Fill(1), content),
 	).Key(paneKey(id, "box"))
 }
 
@@ -1404,27 +1397,26 @@ func presetHint(presets []config.Preset) string {
 }
 
 // titleFocusedStyle is a title bar's look while it has keyboard focus
-// itself: a third solid background, theme.Secondary, beside the
-// Border/Focus pair titleStyle swaps between. A second color rather than
+// itself: a third solid background, barCmd, beside the barIdle/barFocus
+// pair titleStyle swaps between. A second color rather than
 // cell.AttrReverse, for the same reason controlStripStyle avoids it: ConPTY
 // (WSL2, Windows Terminal) can leave stale swapped colors behind after a
 // partial redraw that only toggles reverse video, and an explicit color
-// needs no attribute memory on the terminal's part. Secondary, not Accent,
-// because Accent (a teal) sits too close to Focus (a blue) to tell "typing
-// in the shell" from "on the title bar" at a glance, and Secondary is
-// already shown with the terminal's own foreground text on the control
-// strip, so legibility is proven. An exited pane keeps its Error look:
+// needs no attribute memory on the terminal's part. Purple, not teal,
+// because teal (barStripFocus) sits too close to barFocus's blue to tell
+// "typing in the shell" from "on the title bar" at a glance. An exited
+// pane keeps its barExited look:
 // there is no shell left to type into, so the bar is never ambiguous.
 func (m Model) titleFocusedStyle(p *paneState) cell.Style {
 	if p.exited {
 		return m.titleStyle(p, true)
 	}
-	return cell.Style{Bg: m.theme.Secondary, Attr: cell.AttrBold}
+	return cell.Style{Fg: barText, Bg: barCmd, Attr: cell.AttrBold}
 }
 
 func (m Model) titleStyle(p *paneState, focused bool) cell.Style {
 	if p.exited {
-		return cell.Style{Bg: m.theme.Error, Attr: cell.AttrBold}
+		return cell.Style{Fg: barText, Bg: barExited, Attr: cell.AttrBold}
 	}
 	return m.barStyle(focused)
 }

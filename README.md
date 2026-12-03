@@ -105,8 +105,7 @@ the part that gets your keystrokes:
 | Keys go to | The hosted program | 9mux: letters are commands (`x` closes the pane) |
 | Marker before `[N]` | `●` | `▶` |
 | Title text | Only the way in: `Ctrl+\ commands` (`Shift+Tab commands` in a browsing pane) | A `CMD` tag, the command keys, and `Esc back` |
-| Title bar colour | Blue | Purple (by default) |
-| Pane frame | Lit in the focus colour | Muted, like an unfocused pane |
+| Title bar colour | Blue | Purple |
 
 An unfocused pane shows no marker and no hints. The markers and the
 `CMD` tag are there so the state never depends on telling colours

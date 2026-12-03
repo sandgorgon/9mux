@@ -8,6 +8,20 @@ once a first tagged release is cut.
 
 ## [Unreleased]
 
+### Changed
+
+- Panes no longer have a frame: each pane is its title bar over its
+  content, which gains 2 columns and a row. Side-by-side panes are kept
+  apart by a thin grey divider; stacked panes by their title bars. The
+  title bar still shows focus (blue with the content focused, purple in
+  CMD mode, with the `●`/`▶` marker), and a zoomed pane shows only its
+  title bar over its content.
+- The control strip and title bars draw bold white text, which was the
+  terminal's default text colour before and hard to read on many
+  terminals. Their backgrounds are deeper shades of the same colours so
+  white text stays readable, and they no longer change with the
+  light/dark theme toggle.
+
 ## [0.2.9] - 2026-12-01
 
 ### Fixed

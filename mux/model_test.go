@@ -333,12 +333,16 @@ func TestSplitPaneAddsSiblingInTree(t *testing.T) {
 	}
 }
 
-// TestHorizontalSplitPaintsPerPaneBorders drives a real horizontal
-// split through the actual View()/renderSplit/paneNode render path and
-// checks the frame buffer directly for each pane's own box-drawing
-// frame — scans a content row for '│' columns: two panes side by side,
-// each drawing its own left+right border, means 4.
-func TestHorizontalSplitPaintsPerPaneBorders(t *testing.T) {
+// frameRunes are the box-drawing corners and rules the old per-pane
+// frame drew; frameless panes must draw none of them.
+const frameRunes = "┌┐└┘─"
+
+// TestHorizontalSplitHasOneDivider drives a real horizontal split
+// through View()/renderSplit/paneNode and checks the frame buffer:
+// panes have no frame, so a content row shows exactly one '│' (the
+// divider between the two panes, in the unfocused bar grey) and no
+// corner or rule appears anywhere.
+func TestHorizontalSplitHasOneDivider(t *testing.T) {
 	m := newTestModel(testSpec("a"))
 	id := m.panes[0].id
 
@@ -350,35 +354,27 @@ func TestHorizontalSplitPaintsPerPaneBorders(t *testing.T) {
 	forceRenders(app, 1)
 
 	buf := app.Buffer()
-	const contentRow = 5 // well below the control strip + top-border row
-	sideCols := 0
-	for x := range 40 {
-		c := buf.At(x, contentRow)
-		if c.Style.Bg == m.theme.Border && c.Rune == '│' {
-			sideCols++
+	for _, row := range []int{1, 5, 9} { // title row, content, last row
+		dividers := 0
+		for x := range 40 {
+			if c := buf.At(x, row); c.Rune == '│' && c.Style.Fg == barIdle {
+				dividers++
+			}
+		}
+		if dividers != 1 {
+			t.Fatalf("got %d dividers at row %d, want 1:\n%s", dividers, row, buf.String())
 		}
 	}
-	if sideCols != 4 {
-		t.Fatalf("got %d border-styled '│' columns at row %d, want 4 (2 panes x left+right each)", sideCols, contentRow)
-	}
-
-	const topBorderRow = 1 // row 0 is the control strip
-	topLeftCorners := 0
-	for x := range 40 {
-		c := buf.At(x, topBorderRow)
-		if c.Style.Bg == m.theme.Border && c.Rune == '┌' {
-			topLeftCorners++
-		}
-	}
-	if topLeftCorners != 2 {
-		t.Fatalf("got %d '┌' corners at row %d, want 2 (one per pane)", topLeftCorners, topBorderRow)
+	if strings.ContainsAny(buf.String(), frameRunes) {
+		t.Fatalf("frameless panes drew a frame:\n%s", buf.String())
 	}
 }
 
-// TestVerticalSplitPaintsPerPaneBorders is
-// TestHorizontalSplitPaintsPerPaneBorders's counterpart for the other
-// split axis.
-func TestVerticalSplitPaintsPerPaneBorders(t *testing.T) {
+// TestVerticalSplitHasNoFrame is TestHorizontalSplitHasOneDivider's
+// counterpart for stacked panes: each pane's title bar is what
+// separates it from the one above, so there is no divider and no frame,
+// and the two title bars sit right on top of each pane's content.
+func TestVerticalSplitHasNoFrame(t *testing.T) {
 	m := newTestModel(testSpec("a"))
 	id := m.panes[0].id
 
@@ -389,33 +385,38 @@ func TestVerticalSplitPaintsPerPaneBorders(t *testing.T) {
 	defer app.Close()
 	forceRenders(app, 1)
 
-	buf := app.Buffer()
-	foundRule := false
-	for y := range 14 {
-		if buf.At(20, y).Style.Bg == m.theme.Border && buf.At(20, y).Rune == '─' {
-			foundRule = true
-			break
-		}
+	buf := app.Buffer().String()
+	if strings.ContainsAny(buf, frameRunes+"│") {
+		t.Fatalf("stacked frameless panes drew a frame or divider:\n%s", buf)
 	}
-	if !foundRule {
-		t.Fatalf("expected at least one '─' border cell at column 20:\n%s", buf.String())
+	lines := strings.Split(buf, "\n")
+	if !strings.Contains(lines[1], "[1]") {
+		t.Fatalf("pane 1's title bar should sit right under the control strip:\n%s", buf)
 	}
+	if !strings.Contains(buf, "[2]") {
+		t.Fatalf("pane 2 has no title bar:\n%s", buf)
+	}
+}
 
-	foundTL, foundBL := false, false
-	for y := range 14 {
-		c := buf.At(0, y)
-		if c.Style.Bg != m.theme.Border {
-			continue
-		}
-		switch c.Rune {
-		case '┌':
-			foundTL = true
-		case '└':
-			foundBL = true
-		}
+// TestZoomShowsNoDividers: a zoomed pane is shown alone under its own
+// title bar, so the dividers between side-by-side panes go too.
+func TestZoomShowsNoDividers(t *testing.T) {
+	m := newTestModel(testSpec("a"))
+	id := m.panes[0].id
+	next, _ := m.Update(splitPaneMsg{id: id, dir: layout.Horizontal, spec: testSpec("b")})
+	next, _ = next.(Model).Update(toggleZoomMsg{id: id})
+	m = next.(Model)
+
+	app := tui.NewApp(m, 40, 10)
+	defer app.Close()
+	forceRenders(app, 1)
+
+	buf := app.Buffer().String()
+	if strings.ContainsAny(buf, frameRunes+"│") {
+		t.Fatalf("zoomed pane drew a frame or divider:\n%s", buf)
 	}
-	if !foundTL || !foundBL {
-		t.Fatalf("expected both '┌' and '└' somewhere in column 0: foundTL=%v foundBL=%v", foundTL, foundBL)
+	if lines := strings.Split(buf, "\n"); !strings.Contains(lines[0], "[1]") {
+		t.Fatalf("the zoomed pane's title bar should be the top row:\n%s", buf)
 	}
 }
 
@@ -1480,49 +1481,52 @@ func titleLabelStyle(t *testing.T, app *tui.App, number int) cell.Style {
 // its content they go to the shell. The two must look different, or a
 // user can't tell which they're in. Only the focused title bar itself
 // gets the extra background color; the same pane with content focus, and
-// other panes' title bars, keep the Border/Focus pair.
+// other panes' title bars, keep the barIdle/barFocus pair. Every state
+// draws white text.
 func TestTitleBarFocusIsVisiblyDistinctFromContentFocus(t *testing.T) {
 	m := newTestModel(testSpec("a"), testSpec("b"))
 	app := tui.NewApp(m, 100, 16)
 	defer app.Close()
-	th := m.theme
-	if th.Secondary == th.Focus || th.Secondary == th.Border {
-		t.Fatalf("theme setup: the title-bar focus color must differ from Focus and Border")
+	if barCmd == barFocus || barCmd == barIdle {
+		t.Fatalf("setup: the title-bar focus color must differ from barFocus and barIdle")
+	}
+	check := func(what string, pane int, want cell.Color) {
+		t.Helper()
+		st := titleLabelStyle(t, app, pane)
+		if st.Bg != want {
+			t.Errorf("%s: pane %d title bg = %v, want %v", what, pane, st.Bg, want)
+		}
+		if st.Fg != barText {
+			t.Errorf("%s: pane %d title text = %v, want white %v", what, pane, st.Fg, barText)
+		}
 	}
 
 	app.SetFocus(paneContentIndex(m, 0))
-	if got := titleLabelStyle(t, app, 1).Bg; got != th.Focus {
-		t.Errorf("pane 1 title bg = %v with focus in its content, want Focus %v", got, th.Focus)
-	}
+	check("content focused", 1, barFocus)
 
 	app.SetFocus(paneTitleIndex(m, 0))
-	if got := titleLabelStyle(t, app, 1).Bg; got != th.Secondary {
-		t.Errorf("pane 1 title bg = %v while it has focus itself, want Secondary %v", got, th.Secondary)
-	}
-	if got := titleLabelStyle(t, app, 2).Bg; got != th.Border {
-		t.Errorf("pane 2 title bg = %v, want Border %v (focus is on pane 1's bar)", got, th.Border)
-	}
+	check("title focused", 1, barCmd)
+	check("other pane", 2, barIdle)
 
 	app.SetFocus(paneContentIndex(m, 0))
-	if got := titleLabelStyle(t, app, 1).Bg; got != th.Focus {
-		t.Errorf("the title-bar focus color didn't clear after focus moved back into the content: %v", got)
-	}
+	check("back in the content", 1, barFocus)
 }
 
 // TestControlStripFocusIsASecondColor: a focused control-strip button
-// swaps to Accent instead of toggling reverse video.
+// swaps to barStripFocus instead of toggling reverse video, and its
+// text is white either way.
 func TestControlStripFocusIsASecondColor(t *testing.T) {
 	m := newTestModel(testSpec("a"))
 	app := tui.NewApp(m, 100, 16)
 	defer app.Close()
 
 	app.SetFocus(paneContentIndex(m, 0))
-	if got := app.Buffer().At(2, 0).Style.Bg; got != m.theme.Secondary {
-		t.Errorf("unfocused control strip bg = %v, want Secondary %v", got, m.theme.Secondary)
+	if got := app.Buffer().At(2, 0).Style; got.Bg != barCmd || got.Fg != barText {
+		t.Errorf("unfocused control strip = %v on %v, want white on %v", got.Fg, got.Bg, barCmd)
 	}
 	app.SetFocus(0)
-	if got := app.Buffer().At(2, 0).Style.Bg; got != m.theme.Accent {
-		t.Errorf("focused control-strip button bg = %v, want Accent %v", got, m.theme.Accent)
+	if got := app.Buffer().At(2, 0).Style; got.Bg != barStripFocus || got.Fg != barText {
+		t.Errorf("focused control-strip button = %v on %v, want white on %v", got.Fg, got.Bg, barStripFocus)
 	}
 }
 
@@ -1589,21 +1593,13 @@ func TestZoomHidesControlStripAndAUnzoomsToIt(t *testing.T) {
 // TestTitleShowsWhichFocusStateThePaneIsIn pins the three looks a pane
 // can have, which have to be told apart because they route keys
 // differently: content focused (● marker, only the "Ctrl+\ commands"
-// way in, frame lit in the focus color), title bar focused (▶ marker,
-// CMD tag and the command cheat-sheet, frame back to the muted color),
-// and unfocused (no marker, no hints).
+// way in), title bar focused (▶ marker, CMD tag and the command
+// cheat-sheet), and unfocused (no marker, no hints). Their bar colors
+// are TestTitleBarFocusIsVisiblyDistinctFromContentFocus's job.
 func TestTitleShowsWhichFocusStateThePaneIsIn(t *testing.T) {
 	m := newTestModel(testSpec("a"), testSpec("b"))
 	app := tui.NewApp(m, 100, 16)
 	defer app.Close()
-	frameBg := func() cell.Color {
-		// Pane a's left frame edge, one row below its title bar.
-		c := app.Buffer().At(0, 2)
-		if c.Rune != '│' {
-			t.Fatalf("expected pane a's left frame at (0,2), got %q:\n%s", c.Rune, app.Buffer().String())
-		}
-		return c.Style.Bg
-	}
 
 	if !app.SetFocus(paneContentIndex(m, 0)) {
 		t.Fatal("could not focus pane a's content")
@@ -1619,9 +1615,6 @@ func TestTitleShowsWhichFocusStateThePaneIsIn(t *testing.T) {
 			t.Errorf("content focused: should not show %q:\n%s", not, buf)
 		}
 	}
-	if got := frameBg(); got != m.theme.Focus {
-		t.Errorf("content focused: frame bg = %v, want Focus %v", got, m.theme.Focus)
-	}
 
 	if !app.SetFocus(paneTitleIndex(m, 0)) {
 		t.Fatal("could not focus pane a's title bar")
@@ -1636,9 +1629,6 @@ func TestTitleShowsWhichFocusStateThePaneIsIn(t *testing.T) {
 		if strings.Contains(buf, not) {
 			t.Errorf("title focused: should not show %q:\n%s", not, buf)
 		}
-	}
-	if got := frameBg(); got != m.theme.Border {
-		t.Errorf("title focused: frame bg = %v, want Border %v", got, m.theme.Border)
 	}
 
 	// Pane b stayed unfocused throughout: its title is just the label.
@@ -1715,7 +1705,12 @@ func TestCloseShowsFocusMarkerImmediately(t *testing.T) {
 // grew into. The emptied node must be dropped — nested ones included —
 // and the survivor must fill the screen.
 func TestClosingEveryPaneInASplitReclaimsItsSpace(t *testing.T) {
-	m := newTestModel(testSpec("aaa"), testSpec("bbb"))
+	skipUnlessOnPath(t, "sh")
+	skipUnlessOnPath(t, "stty")
+	// aaa keeps printing its own terminal size: with no frame to look
+	// for, that's what shows how big the pane is.
+	ticker := Spec{Title: "aaa", Argv: []string{"sh", "-c", "while :; do stty size; sleep 0.02; done"}}
+	m := newTestModel(ticker, testSpec("bbb"))
 	app := tui.NewApp(m, 60, 20)
 	defer app.Close()
 	idB := m.panes[1].id
@@ -1730,10 +1725,9 @@ func TestClosingEveryPaneInASplitReclaimsItsSpace(t *testing.T) {
 	if s := buf.String(); strings.Contains(s, "[2]") || !strings.Contains(s, "aaa") {
 		t.Fatalf("expected only pane aaa left:\n%s", s)
 	}
-	// The survivor's bottom frame edge sits on the screen's last row.
-	if c := buf.At(0, buf.Height-1); c.Rune != '└' {
-		t.Fatalf("pane aaa should reach the bottom row, found %q there:\n%s", c.Rune, buf.String())
-	}
+	// The survivor fills every row below the control strip and its own
+	// title bar.
+	waitForText(t, app, fmt.Sprintf("%d %d", buf.Height-2, buf.Width), 5*time.Second)
 }
 
 // TestTreeChangesShowFocusImmediately guards the other ways the pane
