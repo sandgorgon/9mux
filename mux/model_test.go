@@ -1811,3 +1811,36 @@ func TestTreeChangesShowFocusImmediately(t *testing.T) {
 		}
 	}
 }
+
+// TestGrownPaneScrollsToItsNewBottom: once a pane grows (here, by
+// zooming it), its shell's output runs down to the new bottom row. tui
+// before v0.14.2 kept the terminal's old bottom scroll margin after a
+// grow, so the output kept scrolling inside the pane's old height with
+// blank rows below it.
+func TestGrownPaneScrollsToItsNewBottom(t *testing.T) {
+	skipUnlessOnPath(t, "sh")
+	ticker := Spec{Title: "aaa", Argv: []string{"sh", "-c", "while :; do echo tick; sleep 0.02; done"}}
+	m := newTestModel(ticker, testSpec("bbb"))
+	app := tui.NewApp(m, 60, 20)
+	defer app.Close()
+	waitForText(t, app, "tick", 5*time.Second)
+	// Let the output fill the unzoomed pane and start scrolling there.
+	time.Sleep(300 * time.Millisecond)
+	app.Dispatch(toggleZoomMsg{id: m.panes[0].id})
+
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		forceRenders(app, 1)
+		buf := app.Buffer()
+		// The row above the last: after each echo the cursor waits on an
+		// empty last row.
+		last := strings.Split(buf.String(), "\n")[buf.Height-2]
+		if strings.HasPrefix(last, "tick") {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("zoomed pane's output should reach its bottom, found %q above the last row:\n%s", last, buf.String())
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
