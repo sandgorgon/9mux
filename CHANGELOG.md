@@ -8,6 +8,16 @@ once a first tagged release is cut.
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-03
+
+### Fixed
+
+- A pane that grows (zoom, closing a neighbour, `+`, a larger window) now
+  scrolls its output down to its new bottom row. Before, a shell kept
+  scrolling inside the pane's old height, leaving blank rows below. This
+  comes from upgrading tui to v0.14.2, whose terminal resets its scroll
+  region to the full screen on a resize.
+
 ## [0.3.0] - 2026-12-03
 
 ### Changed
