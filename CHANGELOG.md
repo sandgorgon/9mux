@@ -8,6 +8,8 @@ once a first tagged release is cut.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-03
+
 ### Changed
 
 - Panes no longer have a frame: each pane is its title bar over its
