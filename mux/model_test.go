@@ -1387,10 +1387,11 @@ func waitForText(t *testing.T, app *tui.App, substr string, timeout time.Duratio
 	}
 }
 
-// pressKey feeds one key through the real input path and applies every
-// resulting Cmd the way tui's Run loop does: widget Cmds and Update's
-// Msgs are dispatched back in, and a FocusMsg moves focus.
-func pressKey(app *tui.App, ev input.KeyEvent) {
+// pressKey feeds one key (or mouse event) through the real input path
+// and applies every resulting Cmd the way tui's Run loop does: widget
+// Cmds and Update's Msgs are dispatched back in, and a FocusMsg moves
+// focus.
+func pressKey(app *tui.App, ev input.Event) {
 	var apply func(c tui.Cmd)
 	apply = func(c tui.Cmd) {
 		if c == nil {
@@ -1732,5 +1733,87 @@ func TestClosingEveryPaneInASplitReclaimsItsSpace(t *testing.T) {
 	// The survivor's bottom frame edge sits on the screen's last row.
 	if c := buf.At(0, buf.Height-1); c.Rune != '└' {
 		t.Fatalf("pane aaa should reach the bottom row, found %q there:\n%s", c.Rune, buf.String())
+	}
+}
+
+// TestTreeChangesShowFocusImmediately guards the other ways the pane
+// tree changes against the lag closePane once had (see
+// TestCloseShowsFocusMarkerImmediately): tui reports the focused key
+// one render late, so a change that moved the focused widget's index
+// would draw the wrong pane as focused until the next key. Splitting,
+// minimizing, zooming, moving focus directly (SetFocus, which is what a
+// tui.FocusMsg applies) and clicking a title bar or a pane's content
+// must all show their final state in the very first frame: one more
+// render must not change it. Every pane runs a long sleep, so no pane
+// exiting between frames can change the screen instead.
+func TestTreeChangesShowFocusImmediately(t *testing.T) {
+	sleeper := []string{"sleep", "100"}
+	skipUnlessOnPath(t, "sleep")
+	presets := []config.Preset{{Name: "a", Argv: sleeper}}
+	spec := func(title string) Spec { return Spec{Title: title, Argv: sleeper} }
+	key := func(r rune) func(*tui.App) {
+		return func(app *tui.App) { pressKey(app, input.KeyEvent{Rune: r}) }
+	}
+	enter := func(app *tui.App) { pressKey(app, input.KeyEvent{Key: input.KeyEnter}) }
+	then := func(steps ...func(*tui.App)) func(*tui.App) {
+		return func(app *tui.App) {
+			for _, s := range steps {
+				s(app)
+			}
+		}
+	}
+	// click presses the left button on title's title bar, or dy rows
+	// below it (into that pane's content).
+	click := func(title string, dy int) func(*tui.App) {
+		return func(app *tui.App) {
+			for y, line := range strings.Split(app.Buffer().String(), "\n") {
+				if x := strings.Index(line, title); x >= 0 {
+					pressKey(app, input.MouseEvent{X: len([]rune(line[:x])), Y: y + dy, Button: input.MouseLeft})
+					return
+				}
+			}
+			t.Fatalf("no title bar %q on screen", title)
+		}
+	}
+	actions := []struct {
+		name string
+		do   func(*tui.App)
+	}{
+		{"split down", then(key('d'), key('1'))},
+		{"split right", then(key('r'), key('1'))},
+		{"minimize", enter},
+		{"minimize and restore", then(enter, enter)},
+		{"minimize and move on", then(enter, key('n'))},
+		{"zoom", key('z')},
+		{"zoom and unzoom", then(key('z'), key('z'))},
+		{"split while zoomed", then(key('z'), key('d'), key('1'))},
+		{"focus first title", func(app *tui.App) { app.SetFocus(paneTitleIndex(Model{presets: presets}, 0)) }},
+		{"focus last content", func(app *tui.App) { app.SetFocus(paneContentIndex(Model{presets: presets}, 2)) }},
+		{"click aaa title", click("aaa", 0)},
+		{"click ccc title", click("ccc", 0)},
+		{"click bbb content", click("bbb", 2)},
+	}
+	for _, rows := range []bool{true, false} {
+		for pos := range 3 {
+			for _, a := range actions {
+				name := fmt.Sprintf("rows=%v/pane %d/%s", rows, pos, a.name)
+				m := New(presets, nilEnv, spec("aaa"), spec("bbb"), spec("ccc"))
+				if !rows {
+					m.root.dir = otherDirection(m.root.dir)
+				}
+				app := tui.NewApp(m, 100, 30)
+				if !app.SetFocus(paneTitleIndex(m, pos)) {
+					t.Fatalf("%s: could not focus title bar %d", name, pos)
+				}
+				forceRenders(app, 1)
+				a.do(app)
+				first := app.Buffer().String()
+				forceRenders(app, 1)
+				if next := app.Buffer().String(); next != first {
+					t.Errorf("%s: the next render changed the screen\n--- first frame:\n%s\n--- next frame:\n%s", name, first, next)
+				}
+				app.Close()
+			}
+		}
 	}
 }
