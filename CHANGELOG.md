@@ -8,6 +8,14 @@ once a first tagged release is cut.
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-03
+
+### Changed
+
+- Upgrades tui to v0.15.0, which adds tab stops to its text area. 9mux
+  doesn't use that widget, so nothing changes in 9mux itself; this keeps
+  it on the same tui as 9ed and 9sh.
+
 ## [0.3.1] - 2026-12-03
 
 ### Fixed
