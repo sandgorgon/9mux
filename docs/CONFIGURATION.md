@@ -204,8 +204,13 @@ shell = $SHELL
 jobs = browse unix:/tmp/9sh.sock
 ```
 
-**A 9P server on another machine:**
+**A plain 9P server on another machine:**
 
 ```
 remote = browse tcp:buildhost.local:5640
 ```
+
+This is for servers that speak plain 9P over TCP. It doesn't work with
+a remote `9sh -listen`, which only accepts mutual TLS. To browse a
+remote 9sh, go through your local one instead: see the
+[FAQ](FAQ.md#can-i-browse-a-9sh-on-another-machine).

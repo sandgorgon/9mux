@@ -9,6 +9,7 @@ command history over 9P, but it works with any 9P server.
 - [Opening one](#opening-one)
 - [Getting around](#getting-around)
 - [What you'll see](#what-youll-see)
+  - [Remote hosts](#remote-hosts)
 - [When things update](#when-things-update)
 - [Limits](#limits)
 
@@ -27,7 +28,9 @@ jobs = browse unix:/tmp/9sh.sock
 For example, start 9sh in another terminal with
 `9sh --listen-unix /tmp/9sh.sock`, then in 9mux click `+ jobs` (or
 split and pick its number). `browse tcp:host:port` works the same way
-for a server reachable over the network.
+for a server that speaks plain 9P over the network. A remote
+`9sh -listen` doesn't: it only accepts mutual TLS. See
+[Remote hosts](#remote-hosts) below.
 
 **A server running in a 9mux pane.** If 9sh runs inside 9mux, give it
 a per-pane socket and a companion address:
@@ -91,7 +94,7 @@ one job per row: its number, its kind, its state, and its command.
 ```
 4    subprocess running              go test ./...
 3    subprocess done (exit:0)        make
-2    subprocess killed (sig:terminated) sleep 600
+2    subprocess killed (sig:killed)  sleep 600
 ```
 
 Select a job and press `k` to kill it. The title bar shows
@@ -116,6 +119,14 @@ ended, and the command.
 ```
 
 It shows the most recent 200 commands.
+
+### Remote hosts
+
+If your local 9sh has a remote host bound, say at `/n/srv`, a browsing
+pane on the local 9sh's socket can reach it too: open `n/`, `srv/`,
+then `jobs/` to get that host's job table, and `k` kills jobs on the
+host. The FAQ has
+[the setup](FAQ.md#can-i-browse-a-9sh-on-another-machine).
 
 ## When things update
 

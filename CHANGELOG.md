@@ -10,6 +10,14 @@ once a first tagged release is cut.
 
 ### Changed
 
+- The docs now explain how 9mux and 9sh cover what tmux's detach is
+  used for: work on a remote host runs in that host's 9sh and survives
+  quitting 9mux. They also explain how to browse a remote host's jobs
+  through your local 9sh, and that `browse tcp:` can't connect to a
+  remote `9sh -listen` directly, since that only accepts mutual TLS.
+
+### Changed
+
 - Rewrote the documentation for people learning 9mux. The README now
   covers installing (prebuilt binaries or `go install`) and a
   five-minute tour. New pages: a user guide (`docs/GUIDE.md`), a page

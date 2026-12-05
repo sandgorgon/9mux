@@ -222,7 +222,9 @@ Any of these quits 9mux and ends every program running in it:
 - close the last pane with `x`.
 
 9mux has no detach: you can't leave programs running and come back
-to them later.
+to them later. The exception is work 9sh runs on a remote host, which
+keeps running there; see the
+[FAQ](FAQ.md#how-is-9mux-different-from-tmux).
 
 ## Colours and theme
 
