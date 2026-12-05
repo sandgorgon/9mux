@@ -39,6 +39,19 @@ once a first tagged release is cut.
 
 ### Fixed
 
+- Clicking a stacked pane's title bar no longer minimizes it. A click
+  on the title bar now only focuses it (CMD mode). To minimize or
+  restore, click the `▾`/`▸` arrow or press `Enter`. `Space` no longer
+  minimizes a pane.
+- Minimizing a pane on its own, or the last open pane in a stack, used
+  to leave the freed space blank. It's now refused, and closing the
+  open pane of a stack whose other panes are all minimized opens the
+  last of them again.
+- `Tab` from a minimized pane's title bar used to put focus into its
+  hidden content, so typing went to a program you couldn't see. Focus
+  reaching a minimized pane's content now restores it.
+- Title-bar hints now include `Enter` on panes that can be minimized,
+  and only those panes show the `▾` arrow.
 - The README said `?` opens the help screen. It doesn't: help opens from
   the `help` button on the control strip.
 

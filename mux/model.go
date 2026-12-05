@@ -774,6 +774,14 @@ type toggleZoomMsg struct{ id int }
 func AddPane(s Spec) tui.Msg { return addPaneMsg{spec: s} }
 
 func (m Model) Update(msg tui.Msg) (tui.Model, tui.Cmd) {
+	next, cmd := m.update(msg)
+	if nm, ok := next.(Model); ok {
+		normalizeMinimized(nm.root, nm)
+	}
+	return next, cmd
+}
+
+func (m Model) update(msg tui.Msg) (tui.Model, tui.Cmd) {
 	m.focusReq = 0
 	switch mm := msg.(type) {
 	case tui.ReleaseMsg:
@@ -821,7 +829,7 @@ func (m Model) Update(msg tui.Msg) (tui.Model, tui.Cmd) {
 	case resizePaneMsg:
 		return m.resizePane(mm.id, mm.delta), nil
 	case toggleMinimizeMsg:
-		if p := m.find(mm.id); p != nil {
+		if p := m.find(mm.id); p != nil && (p.minimized || m.hasOpenSibling(mm.id)) {
 			p.minimized = !p.minimized
 		}
 	case paneExitedMsg:
@@ -967,7 +975,7 @@ func (m Model) renderSplit(n *splitNode, numbers map[int]int, canMinimize bool) 
 	if n.paneID != 0 {
 		return m.paneNode(m.find(n.paneID), numbers[n.paneID], canMinimize)
 	}
-	childCanMinimize := n.dir == layout.Vertical
+	childCanMinimize := n.dir == layout.Vertical && len(n.children) > 1
 	var children []tui.BoxChild
 	for i, c := range n.children {
 		if i > 0 && n.dir == layout.Horizontal && m.zoomedID == 0 {
@@ -977,6 +985,105 @@ func (m Model) renderSplit(n *splitNode, numbers map[int]int, canMinimize bool) 
 		children = append(children, tui.Child(m.childConstraint(c, childCanMinimize), m.renderSplit(c.node, numbers, childCanMinimize)))
 	}
 	return tui.Box(n.dir, children...).Key(splitKey(n.id))
+}
+
+// minimizeGesture reports whether e asks to minimize or restore a
+// pane from its title bar: Enter, or a left click on the ▾/▸ arrow
+// (the two columns at arrowX). A click anywhere else on the title only
+// focuses it, so clicking a stacked pane's title to reach CMD mode
+// doesn't also collapse it. Space doesn't count, unlike clicked():
+// on a title bar it's too easy to press while meaning to type.
+func minimizeGesture(e input.Event, arrowX int) bool {
+	switch ev := e.(type) {
+	case input.KeyEvent:
+		return ev.Key == input.KeyEnter
+	case input.MouseEvent:
+		return ev.Button == input.MouseLeft && !ev.Drag && ev.X >= arrowX && ev.X < arrowX+2
+	}
+	return false
+}
+
+// chevronColumn is the ▾/▸ arrow's column in a title bar: after the
+// 2-column focus marker and, for panes 1-9, the "[N] " number.
+func chevronColumn(number int) int {
+	if number >= 1 && number <= 9 {
+		return 2 + len("[N] ")
+	}
+	return 2
+}
+
+// hasOpenSibling reports whether pane id's stack holds another pane, or
+// a nested split, that isn't minimized — minimizing id must leave
+// something open, or the space it gives up would be left blank.
+func (m Model) hasOpenSibling(id int) bool {
+	parent := parentOf(m.root, id)
+	if parent == nil {
+		return false
+	}
+	for _, c := range parent.children {
+		if c.node.paneID == id {
+			continue
+		}
+		if c.node.paneID == 0 {
+			return true
+		}
+		if p := m.find(c.node.paneID); p != nil && !p.minimized {
+			return true
+		}
+	}
+	return false
+}
+
+// parentOf returns the split directly holding pane id's leaf, or nil.
+func parentOf(n *splitNode, id int) *splitNode {
+	if n == nil || n.paneID != 0 {
+		return nil
+	}
+	for _, c := range n.children {
+		if c.node.paneID == id {
+			return n
+		}
+		if found := parentOf(c.node, id); found != nil {
+			return found
+		}
+	}
+	return nil
+}
+
+// normalizeMinimized keeps the minimized flags meaningful after any
+// tree change (close, split, toggle): a pane is only minimized while
+// it sits in a vertical stack of two or more, and every such stack
+// keeps at least one child open — if closing the last open pane left
+// only minimized ones, the last of them is restored so the freed space
+// isn't left blank.
+func normalizeMinimized(n *splitNode, m Model) {
+	if n == nil || n.paneID != 0 {
+		return
+	}
+	stack := n.dir == layout.Vertical && len(n.children) > 1
+	open := false
+	var lastLeaf *paneState
+	for _, c := range n.children {
+		if c.node.paneID == 0 {
+			open = true
+			normalizeMinimized(c.node, m)
+			continue
+		}
+		p := m.find(c.node.paneID)
+		if p == nil {
+			continue
+		}
+		if !stack {
+			p.minimized = false
+		}
+		if !p.minimized {
+			open = true
+		}
+		lastLeaf = p
+	}
+	if stack && !open && lastLeaf != nil {
+		lastLeaf.minimized = false
+	}
 }
 
 // childConstraint decides how much of the parent split's axis c gets.
@@ -1219,6 +1326,9 @@ func (m Model) paneNode(p *paneState, number int, canMinimize bool) tui.Node {
 		if p.browseCompanion != nil {
 			hint += "/b"
 		}
+		if canMinimize {
+			hint += "/Enter"
+		}
 		label += " (" + hint + ") go:n/p/1-9/a  Esc back"
 	case contentFocused && p.browse != nil:
 		// A browsing pane has no release key (only a Terminal does —
@@ -1309,10 +1419,10 @@ func (m Model) paneNode(p *paneState, number int, canMinimize bool) tui.Node {
 					return resizePaneMsg{id: id, delta: -1}
 				}
 			}
-			if !canMinimize || !clicked(e) {
-				return nil
+			if canMinimize && minimizeGesture(e, chevronColumn(number)) {
+				return toggleMinimizeMsg{id: id}
 			}
-			return toggleMinimizeMsg{id: id}
+			return nil
 		})
 
 	var content tui.Node
@@ -1413,6 +1523,14 @@ func (m Model) SetFocusedKey(key any) {
 	}
 	s, _ := key.(string)
 	*m.focusedKey = s
+	// Focus reaching a minimized pane's content by any route (Tab from
+	// its title bar, in particular, which never goes through focusPane)
+	// restores the pane, so keys never go to a program you can't see.
+	for _, p := range m.panes {
+		if p.minimized && strings.HasPrefix(s, paneKey(p.id, "")) && s != paneKey(p.id, "title") {
+			p.minimized = false
+		}
+	}
 }
 
 // titleHasFocus reports whether pane id's own title bar is the widget

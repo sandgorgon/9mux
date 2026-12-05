@@ -103,9 +103,17 @@ in the same split. Shrinking stops at a minimum size. To get a pane
 out of the way completely, minimize or close it.
 
 **Minimizing.** In a stack of panes (split with `d`), press `Enter` on
-a title bar, or click it, to collapse that pane down to just its title
-bar. Do it again to restore it. Panes side by side can't be minimized.
-Jumping to a minimized pane restores it.
+a title bar, or click its `▾` arrow, to collapse that pane down to just
+its title bar. The arrow turns to `▸`. Do it again to restore it.
+Jumping to a minimized pane, or moving into its content with `Tab`,
+also restores it.
+
+A few rules keep the screen from going blank. Panes side by side can't
+be minimized, and neither can a pane on its own. A stack always keeps
+at least one pane open, so the last open pane in a stack won't
+minimize. If you close the open pane and only minimized ones are left,
+the last of them opens again. Only panes that can be minimized show
+the arrow, and `Enter` in their title bar hints.
 
 **Zooming.** `z` makes the pane fill the whole screen, hiding the
 others and the control strip. `z` again puts everything back. While
@@ -156,7 +164,7 @@ between buttons; `Enter` or `Space` presses one.
 | `z` | Zoom or un-zoom |
 | `+` or `=` | Grow this pane |
 | `-` | Shrink this pane, down to a minimum size |
-| `Enter` or click | Minimize or restore (stacked panes only) |
+| `Enter`, or click the `▾`/`▸` arrow | Minimize or restore (stacked panes only) |
 | `n`, `Right`, `Down` | Next pane |
 | `p`, `Left`, `Up` | Previous pane |
 | `1`-`9` | Pane with that number |
@@ -188,8 +196,9 @@ between buttons; `Enter` or `Space` presses one.
 
 9mux turns on mouse support in your terminal:
 
-- click a title bar to put it in CMD mode, or click a stacked pane's
-  title bar to minimize or restore it;
+- click a title bar to put it in CMD mode;
+- click the `▾`/`▸` arrow in a stacked pane's title bar to minimize or
+  restore it;
 - click a pane's content to type into it;
 - click a control strip button to press it;
 - click an entry in a browsing pane to select it;
