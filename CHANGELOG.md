@@ -8,6 +8,27 @@ once a first tagged release is cut.
 
 ## [Unreleased]
 
+### Changed
+
+- Rewrote the documentation for people learning 9mux. The README now
+  covers installing (prebuilt binaries or `go install`) and a
+  five-minute tour. New pages: a user guide (`docs/GUIDE.md`), a page
+  for the 9P-browsing pane (`docs/BROWSING.md`) and an FAQ
+  (`docs/FAQ.md`). `docs/CONFIGURATION.md` now lists the config
+  format's limits and has recipes. `docs/NUANCES.md` is gone: its
+  user-facing parts moved to `docs/BROWSING.md` and its internals to
+  `docs/DESIGN.md`.
+- The built-in help screen now lists the `help` button, `=` as another
+  way to grow a pane, `Shift+Tab` for leaving a browsing pane,
+  scrollback, and what an `(exited)` pane means.
+- Release archives now include `docs/` and `CHANGELOG.md`, so the
+  README's links work in a downloaded copy.
+
+### Fixed
+
+- The README said `?` opens the help screen. It doesn't: help opens from
+  the `help` button on the control strip.
+
 ## [0.3.2] - 2026-12-03
 
 ### Changed

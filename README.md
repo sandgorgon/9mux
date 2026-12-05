@@ -4,242 +4,137 @@
 [![Release](https://img.shields.io/github/v/release/sandgorgon/9mux)](https://github.com/sandgorgon/9mux/releases/latest)
 [![Go Reference](https://pkg.go.dev/badge/github.com/sandgorgon/9mux.svg)](https://pkg.go.dev/github.com/sandgorgon/9mux)
 
-9mux is a terminal multiplexer: it runs multiple processes side by
-side in a resizable, splittable grid of panes inside one terminal
-window, the same shape of tool as `tmux` or `screen`. What's different
-is what a pane can be. Almost every pane hosts a real pty-attached
-process — a shell, [9sh](https://github.com/sandgorgon/9sh), `htop`,
-`vim` directly, anything exec'able — chosen from a small set of
-named presets you configure once. Alongside that, one native pane
-kind *browses a 9P filesystem* instead of running a process at all —
-a live directory listing, job table, or session-history view served
-over the [9P protocol](https://en.wikipedia.org/wiki/9P_(protocol))
-(see "The 9P-browsing pane" below). 9mux itself has no notion of what
-it's hosting: no dependency on kyu, a namespace, or any particular
-shell.
-
-Generic pane-hosting is the baseline capability, not the mission. The
-actual reason this project exists is to be a better multiplexer
-specifically for 9sh/9ed/9vcs/kyu and whatever other namespace-native
-tools follow — the 9P-browsing pane below is the concrete piece that
-makes that true. See [docs/DESIGN.md](docs/DESIGN.md) for the full
-reasoning and lineage.
-
-## Status
-
-Working: the generic split-tree multiplexer — split/resize/minimize/
-zoom/close, keyboard pane-jump, a configurable control strip, real pty
-hosting via `widget.Terminal` — and the 9P-browsing pane: a directory
-listing, job table, or session-history table (see below) reached over
-`github.com/sandgorgon/9p`, pointed at a running 9sh's `-listen-unix`
-socket (or any other 9P server), with wait-driven auto-refresh for
-non-terminal jobs (no polling — see [docs/NUANCES.md](docs/NUANCES.md)).
-`go build`/`go vet`/`go test ./...` all clean; `mux/model_test.go` is a
-full port of 9sh's own `pane/model_test.go` test suite (see
-[docs/DESIGN.md](docs/DESIGN.md)), adapted for the Kind-free/
-preset-based design, and `mux/browse_test.go` exercises the browsing
-pane — listing, preview, job tables, kill, the wait-driven refresh
-loop, and session-history aggregation — against a real in-memory 9P
-server (`p9/examples/memfs` + `p9/server`), not a mock.
-
-Not built yet: full live-tailing of a job's actual output
-(`stdout`/`stderr`/`events` — see [docs/NUANCES.md](docs/NUANCES.md)
-for how this differs from the auto-refresh that *is* built).
-
-## Quick start
+9mux is a terminal multiplexer. It splits one terminal window into a
+grid of panes, and each pane runs its own program: a shell, `htop`,
+`vim`, [9sh](https://github.com/sandgorgon/9sh), anything you can run
+from a command line.
 
 ```
-go build -o 9mux ./cmd/9mux
-./9mux
+ + shell  + top  + jobs  help   theme   quit
+● [1] shell  Ctrl+\ commands       │  [2] top
+$ make test                        │  PID USER  %CPU COMMAND
+ok   ./mux   0.41s                 │  812 me    12.0 go
+$ █                                │  ...
+  [3] jobs
+4    subprocess running              go test ./...
+3    subprocess done (exit:0)        make
 ```
 
-That's it — a fresh install has no config file yet, so you get one
-pane running `$SHELL` and nothing else to set up (see
-`config.EnsureDefault`). From there:
+Two things set it apart from `tmux` or `screen`:
 
-- Press **`?`** any time to open 9mux's built-in help screen (the
-  keybindings below, always up to date, always in your terminal).
-- Press **`Ctrl+\`** to move from a pane into its title bar (CMD mode:
-  the title shows `▶` and a `CMD` tag, and letters become commands);
-  **`Esc`** goes back into the pane.
-- Press **`d`** or **`r`** on a pane's title bar to split it, then a
-  digit to pick what runs in the new pane.
-- Press **`x`** on a pane's title bar to close it.
+- **Presets.** You name the programs you use once in a small config
+  file (`top = htop`), and every split offers them by number.
+- **A 9P-browsing pane.** Besides programs, a pane can browse a
+  [9P](https://en.wikipedia.org/wiki/9P_(protocol)) file server: a
+  live directory listing, a job table you can kill jobs from, or a
+  command-history table. It was built for 9sh, but works with any 9P
+  server.
 
-To run something other than your shell — 9sh, `htop`, a browsing pane
-pointed at a 9P server — add presets to `~/.config/9mux/config`; see
-[Configuration](#configuration) below.
+9mux is young. It has no detachable sessions: when you quit 9mux, the
+programs in its panes end too. There are no configurable key bindings,
+no status line and no copy mode. See the [FAQ](docs/FAQ.md) for how it
+compares to tmux.
 
-## Keybindings
+## Install
 
-### Control strip (always visible, top row)
+**Prebuilt binary.** Each [release](https://github.com/sandgorgon/9mux/releases/latest)
+has archives for Linux and macOS, on amd64 and arm64. Download the one
+for your system, unpack it, and put `9mux` somewhere on your `PATH`:
 
-| Key / control | Action |
-| --- | --- |
-| `+ <preset>` | Add a pane running that configured preset |
-| `theme` | Toggle light/dark |
-| `quit` | Quit 9mux |
+```
+tar xzf 9mux_v*_linux_amd64.tar.gz
+install 9mux_v*_linux_amd64/9mux ~/.local/bin/
+```
 
-### Every pane's title bar
+**With Go** (1.26 or newer):
 
-| Key | Action |
-| --- | --- |
-| `x` | Close this pane |
-| `d` | Split down, then pick a preset by digit (anything else cancels) |
-| `r` | Split right (same digit-picker as `d`) |
-| `z` | Zoom/un-zoom this pane to fill the whole screen (hides the control strip; `a` un-zooms and goes there) |
-| `b` | *(command presets with a paired `<name>.browse =` config line only)* then `d`/`r` for direction: split off a 9P-browsing pane pointed at this pane's own socket |
-| `+` / `-` | Resize this pane along its split axis, down to one visible content line — smaller than that, minimize instead |
-| click / Enter | Minimize/restore (only along a vertical split axis) |
-| `n` / `p` | Jump focus into the next / previous pane (also `Right`/`Down` and `Left`/`Up`; wraps around) |
-| `1`-`9` | Jump focus into pane N (the `[N]` shown in its title bar) |
-| `a` | Jump focus to the control strip |
-| `Esc` / `Ctrl+\` | Go back into this pane (so does `Tab`) |
+```
+go install github.com/sandgorgon/9mux/cmd/9mux@latest
+```
 
-A focused pane is in one of two states, and they route keys
-differently, so each looks different. In each, the highlighted part is
-the part that gets your keystrokes:
+Check it worked with `9mux --version`.
 
-| | Pane content has focus | Title bar has focus (CMD mode) |
-| --- | --- | --- |
-| Keys go to | The hosted program | 9mux: letters are commands (`x` closes the pane) |
-| Marker before `[N]` | `●` | `▶` |
-| Title text | Only the way in: `Ctrl+\ commands` (`Shift+Tab commands` in a browsing pane) | A `CMD` tag, the command keys, and `Esc back` |
-| Title bar colour | Blue | Purple |
+## Five-minute tour
 
-An unfocused pane shows no marker and no hints. The markers and the
-`CMD` tag are there so the state never depends on telling colours
-apart.
+Start it with no arguments:
 
-Any of the jump keys lands directly in the target pane's content. A
-minimized pane is restored, and while a pane is zoomed the zoom follows
-focus to the target.
+```
+9mux
+```
 
-### Inside a Terminal pane, once its content has focus
+You get one pane running your shell. The first time it runs, 9mux
+creates `~/.config/9mux/config` with a single `shell` preset, so
+there's nothing to set up.
 
-`Tab` reaches the hosted process directly (real completion, if it has
-any); `Ctrl+\` moves focus to that pane's own title bar, where the
-navigation keys above take over. Moving between shell panes is
-therefore `Ctrl+\` then `n`/`p`/`1`-`9` — two keystrokes, landing
-directly in the other pane. There are no function-key bindings:
-terminal emulators keep those for themselves.
+**1. Two kinds of focus.** Type into the pane as you would in any
+terminal. Its title bar is blue and starts with `●`: your keys go to
+the shell. Now press **`Ctrl+\`**. The title bar turns purple, shows
+`▶` and a `CMD` tag, and lists the keys it accepts. In this *CMD
+mode*, letters are 9mux commands instead of typing. Press **`Esc`**
+to go back to the shell.
 
-### Inside a 9P-browsing pane
+**2. Split.** Press `Ctrl+\`, then **`r`** (split right). The title
+bar shows your presets by number (`split: 1=shell`). Press **`1`**. A
+second shell opens beside the first. `d` splits downward instead. You
+stay in CMD mode on the first pane, so you can keep splitting.
 
-| Key | Action |
-| --- | --- |
-| `Up`/`Down` / click | Move the cursor |
-| `Enter` | Descend into a directory, or preview a file |
-| `Backspace` | Go up a directory (or close a file preview) |
-| `r` | Refresh the current listing |
-| `k` | *(job table only)* Send a kill command to the selected job |
-| `Esc` / `Backspace` | Close a file preview |
-| `PgUp`/`PgDown` / wheel | Scroll a file preview |
+**3. Move around.** Still in CMD mode, press **`n`** (next pane). You
+land in the new shell, ready to type. From any shell, `Ctrl+\` then
+`n` or `p` (previous) moves you on. Each title bar shows the pane's
+number, `[1]`, `[2]`, …, and pressing that digit in CMD mode jumps
+straight there.
 
-A job table also auto-refreshes on its own whenever a non-terminal job
-finishes — no need to press `r` just to notice that. A directory of
-day-sharded history logs (9sh's `/session`) renders as an aggregated,
-newest-first history table instead of a plain listing. See "The
-9P-browsing pane" below and [docs/NUANCES.md](docs/NUANCES.md) for how
-that detection works and its limitations.
+**4. Zoom and resize.** In CMD mode, **`z`** makes a pane fill the
+screen and `z` again puts it back. **`+`** and **`-`** grow and shrink
+it.
 
-## Configuration
+**5. Close and quit.** In CMD mode, **`x`** closes a pane. Closing the
+last one quits 9mux. You can also click `quit` in the top row.
 
-Presets live in `~/.config/9mux/config`, one `name = value` per line —
-either a command preset (`name = argv...`) or a browsing preset
-(`name = browse unix:<path>` or `name = browse tcp:<host:port>`):
+**6. Help.** Click **`help`** in the top row, or press `a` in CMD mode
+to reach that row and `Tab` along to `help`, then `Enter`. Every key is
+listed there. `Esc` closes it.
+
+Then add your own programs, say `htop`, to the config file:
 
 ```
 shell = $SHELL
-kyu = 9sh
 top = htop
-jobs = browse unix:/run/user/1000/9sh.sock
 ```
 
-`$SHELL` expands to the real environment variable (falling back to
-`/bin/sh`). Each preset gets a `+ <name>` control-strip button, and the
-title bar's `d`/`r` split flow picks a preset by digit (1-9, in config
-order).
+Restart 9mux. A `+ top` button appears in the top row, and `top` is
+`2` when you split.
 
-That covers the common case. 9mux also supports per-pane 9P addresses
-via `{id}`/`$MUX_PID` template expansion and "companion" browse presets
-that follow a command pane automatically — see
-[docs/CONFIGURATION.md](docs/CONFIGURATION.md) for the full syntax and
-worked examples.
+## Documentation
 
-## The 9P-browsing pane
+- **[User guide](docs/GUIDE.md):** the screen layout, focus and CMD
+  mode, the full key reference, mouse support, and what happens when
+  a program exits.
+- **[Configuration](docs/CONFIGURATION.md):** the config file format,
+  per-pane addresses, companion browse presets, and recipes.
+- **[The 9P-browsing pane](docs/BROWSING.md):** connecting to a 9P
+  server, job tables, history tables, and their limits.
+- **[FAQ and troubleshooting](docs/FAQ.md):** comparison with tmux,
+  key conflicts, terminal quirks.
+- **[Changelog](CHANGELOG.md)**
+- **[Design notes](docs/DESIGN.md):** for contributors. Why 9mux works
+  the way it does, approaches that were rejected, and where the code
+  came from.
 
-### Setting one up
-
-A browsing pane is just another preset — it connects to a 9P server
-that's already listening somewhere, it doesn't start one. Simplest
-case, pointed at a 9sh you start yourself:
-
-```
-# terminal 1: start the thing that speaks 9P
-9sh --listen-unix /tmp/9sh.sock
-
-# ~/.config/9mux/config
-jobs = browse unix:/tmp/9sh.sock
-```
-
-Run `./9mux`, click (or Tab/Enter to) the `+ jobs` button on the
-control strip, and that pane opens connected to `/tmp/9sh.sock` —
-showing 9sh's job table if it has one, a plain listing otherwise. A
-`browse tcp:<host:port>` address works the same way for a 9P server
-reachable over TCP instead of a Unix socket.
-
-The catch with a fixed path like `/tmp/9sh.sock`: it only matches
-*one* running 9sh, and you have to hand-write that path into both the
-9sh invocation and the `browse` preset yourself. If you're spawning
-the 9sh (or other 9P server) pane *from 9mux itself* rather than
-starting it externally, use a **companion browse preset** instead —
-9mux generates a fresh, unique socket path per pane and wires the
-browsing side to it automatically, no path to keep in sync by hand:
+## Building from source
 
 ```
-kyu = 9sh --listen-unix /tmp/9sh-$MUX_PID-{id}.sock
-kyu.browse = unix:/tmp/9sh-$MUX_PID-{id}.sock
+git clone https://github.com/sandgorgon/9mux
+cd 9mux
+go build -o 9mux ./cmd/9mux
+go test ./...
 ```
 
-Open a `kyu` pane, then press `b` on its title bar (listed among its
-CMD-mode keys only because this preset has a companion), then `d` or `r` for a direction: a
-browsing pane splits off, pointed at exactly that `kyu` pane's own
-socket. See [docs/CONFIGURATION.md](docs/CONFIGURATION.md) for how the
-`{id}`/`$MUX_PID` template expansion works and more examples.
+9mux depends only on two sibling libraries,
+[tui](https://github.com/sandgorgon/tui) (the terminal UI toolkit) and
+[9p](https://github.com/sandgorgon/9p) (the 9P protocol). It doesn't
+depend on 9sh.
 
-### What you'll see
+## License
 
-A directory is rendered as a **job table** instead of a plain listing
-whenever its shape structurally matches 9sh's job-control protocol —
-so this works against any 9P server shaped that way, not just 9sh. In
-a job table, `k` writes a kill command to the selected job's `ctl`
-file — the one write affordance this pane offers.
-
-A directory of day-sharded history-log files (matching 9sh's
-`session` layout) instead renders as an aggregated, newest-first
-history table (timestamp, host, exit/signal, argv), capped at 200
-records and refreshed on demand like everything except the job table.
-
-Real I/O only ever happens on explicit actions (Enter/Backspace/`r`)
-plus one deliberate exception — a job table's auto-refresh when a
-watched job finishes — never a background poll. See
-[docs/NUANCES.md](docs/NUANCES.md) for exactly how the job/session
-table detection works, why the pane doesn't poll, and a known
-limitation around canceling an in-flight job watch.
-
-## Design notes, history, and lineage
-
-Why 9mux has only one native pane kind beyond a plain pty, why presets
-are digit-picked instead of letter-mnemonic'd, the 9P-browsing pane's
-full design record (including approaches that were considered and
-rejected), and where this codebase's split-tree mechanics were
-extracted from — all in [docs/DESIGN.md](docs/DESIGN.md).
-
-## Dependencies
-
-`github.com/sandgorgon/tui` (`cell`, `input`, `layout`, `style`, `tui`,
-`widget` — no `pty` import needed directly here; `widget.Terminal`
-wraps it) and `github.com/sandgorgon/9p` (`p9`, `p9/client` — the
-9P-browsing pane's own wire protocol and connection layer). Nothing
-else — deliberately never a dependency on 9sh itself.
+See [LICENSE](LICENSE).
