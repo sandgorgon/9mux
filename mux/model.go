@@ -130,6 +130,11 @@ type paneState struct {
 	exited    bool
 	exitErr   error
 
+	// programTitle is the window title the hosted program last set
+	// (OSC 0/1/2 — a shell's user@host:cwd, an editor's file name),
+	// shown after title in the title bar; see displayTitle.
+	programTitle string
+
 	// awaitingSplitKind is true between a beginSplitMsg (d/r pressed) and
 	// whatever resolves it (a digit key picking a configured preset ->
 	// splitPaneMsg, or anything else -> cancelSplitMsg) — see paneNode's
@@ -760,6 +765,15 @@ type paneExitedMsg struct {
 }
 type addPaneMsg struct{ spec Spec }
 type quitRequestedMsg struct{}
+
+// paneTitleMsg reports a new window title set by pane id's program.
+type paneTitleMsg struct {
+	id    int
+	title string
+}
+
+// paneClipboardMsg carries text a pane's program asked to copy.
+type paneClipboardMsg struct{ text string }
 type toggleHelpMsg struct{}
 type closeHelpMsg struct{}
 
@@ -832,6 +846,15 @@ func (m Model) update(msg tui.Msg) (tui.Model, tui.Cmd) {
 		if p := m.find(mm.id); p != nil && (p.minimized || m.hasOpenSibling(mm.id)) {
 			p.minimized = !p.minimized
 		}
+	case paneTitleMsg:
+		if p := m.find(mm.id); p != nil {
+			p.programTitle = mm.title
+		}
+	case paneClipboardMsg:
+		// A program in a pane copied something (OSC 52 — 9sh's Ctrl+C/
+		// Alt+C, an editor's clipboard register): pass it on to the real
+		// terminal, as if the program were running there directly.
+		return m, tui.CopyToClipboard(mm.text)
 	case paneExitedMsg:
 		if p := m.find(mm.id); p != nil {
 			p.exited = true
@@ -985,6 +1008,34 @@ func (m Model) renderSplit(n *splitNode, numbers map[int]int, canMinimize bool) 
 		children = append(children, tui.Child(m.childConstraint(c, childCanMinimize), m.renderSplit(c.node, numbers, childCanMinimize)))
 	}
 	return tui.Box(n.dir, children...).Key(splitKey(n.id))
+}
+
+// maxProgramTitle caps how many runes of a program's own title a title
+// bar shows, so it never pushes the CMD tag and key hints off a narrow
+// pane.
+const maxProgramTitle = 32
+
+// displayTitle is the title-bar name for p: its preset name, then the
+// title its program set, if any and different — e.g. "shell:
+// me@box: ~/src". A long program title keeps its start and end (host
+// and the deepest directory, or an editor's file name and program),
+// cut in the middle; control characters are dropped, since they'd
+// corrupt the bar.
+func displayTitle(p *paneState) string {
+	pt := strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f || (r >= 0x80 && r < 0xa0) {
+			return -1
+		}
+		return r
+	}, strings.TrimSpace(p.programTitle))
+	if pt == "" || pt == p.title {
+		return p.title
+	}
+	if r := []rune(pt); len(r) > maxProgramTitle {
+		half := (maxProgramTitle - 1) / 2
+		pt = string(r[:half]) + "…" + string(r[len(r)-(maxProgramTitle-1-half):])
+	}
+	return p.title + ": " + pt
 }
 
 // minimizeGesture reports whether e asks to minimize or restore a
@@ -1308,7 +1359,7 @@ func (m Model) paneNode(p *paneState, number int, canMinimize bool) tui.Node {
 	// instead. An unfocused pane shows neither.
 	titleFocused := m.titleHasFocus(id)
 	contentFocused := m.paneHasFocus(id) && !titleFocused
-	label := chevron + p.title
+	label := chevron + displayTitle(p)
 	if titleFocused {
 		label += "  CMD"
 	}
@@ -1430,8 +1481,10 @@ func (m Model) paneNode(p *paneState, number int, canMinimize bool) tui.Node {
 		content = browseNode(p)
 	} else {
 		content = widget.Terminal(widget.TerminalOptions{
-			Command: p.command,
-			OnExit:  func(err error) tui.Msg { return paneExitedMsg{id: id, err: err} },
+			Command:     p.command,
+			OnExit:      func(err error) tui.Msg { return paneExitedMsg{id: id, err: err} },
+			OnTitle:     func(title string) tui.Msg { return paneTitleMsg{id: id, title: title} },
+			OnClipboard: func(text string) tui.Msg { return paneClipboardMsg{text: text} },
 			// Every pty-hosted pane needs tab-completion to work, so Tab
 			// must reach it rather than being intercepted for focus
 			// navigation. ReleaseKey is left at its default (Ctrl+\), the

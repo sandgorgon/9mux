@@ -1951,3 +1951,44 @@ func TestClickOnTitleFocusesWithoutMinimizing(t *testing.T) {
 		t.Error("clicking the ▾ arrow should minimize the pane")
 	}
 }
+
+// ---- program titles and clipboard pass-through ----
+
+func TestDisplayTitle(t *testing.T) {
+	long := "me@buildhost: ~/projects/some/very/deep/directory/9mux"
+	cases := []struct{ program, want string }{
+		{"", "shell"},
+		{"shell", "shell"},
+		{"  me@box: ~/src  ", "shell: me@box: ~/src"},
+		{"bad\x1b]title\x07", "shell: bad]title"},
+		{long, "shell: me@buildhost: ~…p/directory/9mux"},
+	}
+	for _, c := range cases {
+		got := displayTitle(&paneState{title: "shell", programTitle: c.program})
+		if got != c.want {
+			t.Errorf("displayTitle(%q) = %q, want %q", c.program, got, c.want)
+		}
+	}
+	if n := len([]rune(strings.TrimPrefix(displayTitle(&paneState{title: "shell", programTitle: long}), "shell: "))); n != maxProgramTitle {
+		t.Errorf("truncated program title is %d runes, want %d", n, maxProgramTitle)
+	}
+}
+
+func TestPaneClipboardMsgCopiesToRealTerminal(t *testing.T) {
+	m := newTestModel(testSpec("a"))
+	_, cmd := m.Update(paneClipboardMsg{text: "copied"})
+	if cmd == nil {
+		t.Fatal("paneClipboardMsg produced no Cmd; the copy would be lost")
+	}
+	if msg, ok := cmd().(tui.ClipboardMsg); !ok || msg.Text != "copied" {
+		t.Errorf("Cmd produced %#v, want tui.ClipboardMsg{Text: \"copied\"}", cmd())
+	}
+}
+
+func TestProgramTitleShowsInTitleBar(t *testing.T) {
+	skipUnlessOnPath(t, "sh")
+	m := newTestModel(Spec{Title: "shell", Argv: []string{"sh", "-c", `printf '\033]2;me@box: ~/src\007'; sleep 5`}})
+	app := tui.NewApp(m, 80, 8)
+	defer app.Close()
+	waitForText(t, app, "shell: me@box: ~/src", 3*time.Second)
+}
