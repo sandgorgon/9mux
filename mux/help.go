@@ -36,7 +36,6 @@ var keybindingHelp = []string{
 	"  + <preset>     add a pane running that preset",
 	"                 (presets live in ~/.config/9mux/config)",
 	"  help           this screen",
-	"  theme          switch light/dark",
 	"  quit           quit 9mux (so does closing the last pane)",
 	"",
 	"Title bar, in CMD mode:",

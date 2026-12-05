@@ -10,7 +10,7 @@ grid of panes, and each pane runs its own program: a shell, `htop`,
 from a command line.
 
 ```
- + shell  + top  + jobs  help   theme   quit
+ + shell  + top  + jobs  help   quit
 ● [1] shell  Ctrl+\ commands       │  [2] top
 $ make test                        │  PID USER  %CPU COMMAND
 ok   ./mux   0.41s                 │  812 me    12.0 go

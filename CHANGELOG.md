@@ -10,14 +10,6 @@ once a first tagged release is cut.
 
 ### Changed
 
-- The docs now explain how 9mux and 9sh cover what tmux's detach is
-  used for: work on a remote host runs in that host's 9sh and survives
-  quitting 9mux. They also explain how to browse a remote host's jobs
-  through your local 9sh, and that `browse tcp:` can't connect to a
-  remote `9sh -listen` directly, since that only accepts mutual TLS.
-
-### Changed
-
 - Rewrote the documentation for people learning 9mux. The README now
   covers installing (prebuilt binaries or `go install`) and a
   five-minute tour. New pages: a user guide (`docs/GUIDE.md`), a page
@@ -31,6 +23,19 @@ once a first tagged release is cut.
   scrollback, and what an `(exited)` pane means.
 - Release archives now include `docs/` and `CHANGELOG.md`, so the
   README's links work in a downloaded copy.
+- The docs now explain how 9mux and 9sh cover what tmux's detach is
+  used for: work on a remote host runs in that host's 9sh and survives
+  quitting 9mux. They also explain how to browse a remote host's jobs
+  through your local 9sh, and that `browse tcp:` can't connect to a
+  remote `9sh -listen` directly, since that only accepts mutual TLS.
+
+### Removed
+
+- The `theme` button on the control strip. Since 0.3.0 the control
+  strip and title bars use fixed colours, so switching between light
+  and dark only changed the help box's border and the scrollback tag,
+  which made the button look like it did nothing. 9mux still picks
+  those two from your terminal's background at startup.
 
 ### Fixed
 

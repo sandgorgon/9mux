@@ -272,9 +272,11 @@ type Model struct {
 // for "what's your background color"), defaulting to Dark on anything
 // unparseable. 9mux doesn't re-detect this mid-session (a user whose
 // terminal theme changes while it's running would need to restart it
-// to pick up the new autodetection result — not worth polling for) but
-// the control strip's "theme" button (see themeButton/toggleThemeMsg)
-// does let the user flip Dark/Light by hand, live, without a restart.
+// to pick up the new autodetection result — not worth polling for).
+// There's deliberately no way to flip it by hand: since v0.3.0 the
+// bars use fixed colors (see barStyle), so the theme only reaches the
+// help modal's border and Terminal's scrollback indicator, and a
+// control-strip button for that did nothing anyone could see.
 func New(presets []config.Preset, appearanceEnv func(string) string, specs ...Spec) Model {
 	m := Model{presets: presets, theme: style.Default(style.DetectAppearance(appearanceEnv)), nextSplitDir: layout.Horizontal, focusedKey: new(string)}
 	// root is created once, up front, as an (initially empty) Vertical
@@ -694,14 +696,6 @@ func otherDirection(d layout.Direction) layout.Direction {
 	return layout.Horizontal
 }
 
-// otherAppearance flips Dark<->Light — see toggleThemeMsg.
-func otherAppearance(a style.Appearance) style.Appearance {
-	if a == style.Dark {
-		return style.Light
-	}
-	return style.Dark
-}
-
 // Init kicks off the first redrawTickCmd if any seed pane exists, plus
 // a connectBrowseCmd for any seed pane that's a 9P-browsing pane (see
 // browse.go) — the same connection kickoff splitPaneMsg/addPaneMsg
@@ -766,7 +760,6 @@ type paneExitedMsg struct {
 }
 type addPaneMsg struct{ spec Spec }
 type quitRequestedMsg struct{}
-type toggleThemeMsg struct{}
 type toggleHelpMsg struct{}
 type closeHelpMsg struct{}
 
@@ -857,8 +850,6 @@ func (m Model) Update(msg tui.Msg) (tui.Model, tui.Cmd) {
 		return withTickIfNeeded(next, connectCmdForPane(newPane))
 	case quitRequestedMsg:
 		return m, tui.Quit()
-	case toggleThemeMsg:
-		m.theme = style.Default(otherAppearance(m.theme.Appearance))
 	case toggleHelpMsg:
 		m.helpOpen = !m.helpOpen
 	case closeHelpMsg:
@@ -1061,11 +1052,11 @@ func splitKey(id int) string { return fmt.Sprintf("split-%d", id) }
 
 // controlStripFocusables is how many Tab-focusable widgets
 // controlStrip contributes, ahead of any pane, in Tab order — one per
-// configured preset, plus help/theme/quit. Used by InitialFocusAdvances
+// configured preset, plus help/quit. Used by InitialFocusAdvances
 // and the focus-jump math in focusPane, since tui ties Tab order to document/
 // paint order with no independent override.
 func (m Model) controlStripFocusables() int {
-	return len(m.presets) + 3 // + help, theme, quit
+	return len(m.presets) + 2 // + help, quit
 }
 
 func (m Model) controlStrip() tui.Node {
@@ -1076,7 +1067,6 @@ func (m Model) controlStrip() tui.Node {
 	}
 	children = append(children,
 		tui.Child(layout.Length(8), m.helpButton()),
-		tui.Child(layout.Length(9), m.themeButton()),
 		tui.Child(layout.Length(8), m.quitButton()),
 		// barFill (not tui.Text("", ...), which paints nothing at all for
 		// an empty string) carries the same background past the last
@@ -1166,16 +1156,6 @@ func (m Model) helpButton() tui.Node {
 				return nil
 			}
 			return toggleHelpMsg{}
-		})
-}
-
-func (m Model) themeButton() tui.Node {
-	return flatFocusable("theme-btn", " theme ", false, cell.Style{}, m.controlStripStyle,
-		func(e input.Event) tui.Msg {
-			if !clicked(e) {
-				return nil
-			}
-			return toggleThemeMsg{}
 		})
 }
 

@@ -12,12 +12,12 @@ install it and take a five-minute tour first, see the
 - [Mouse](#mouse)
 - [When a program exits](#when-a-program-exits)
 - [Quitting](#quitting)
-- [Colours and theme](#colours-and-theme)
+- [Colours](#colours)
 
 ## The screen
 
 ```
- + shell  + top  help   theme   quit             ← control strip
+ + shell  + top  help   quit                     ← control strip
 ▶ [1] shell  CMD (x/d/r/z/+/-) go:n/p/1-9/a  Esc back   ← title bar
 $ ls                                             ← pane content
 ...
@@ -26,7 +26,7 @@ $ ls                                             ← pane content
 ```
 
 **The control strip** is the top row. It has one `+ <name>` button per
-preset in your config, then `help`, `theme` and `quit`.
+preset in your config, then `help` and `quit`.
 
 **Panes** fill the rest of the screen. Each pane is a title bar with
 its content underneath. Panes side by side are separated by a thin
@@ -38,6 +38,8 @@ title bars.
 - a focus marker: `●`, `▶` or nothing (see below);
 - the pane's number in brackets, `[1]` to `[9]`, which you use to jump
   to it;
+- in a stack of panes, `▾`, or `▸` when the pane is minimized (see
+  [Minimizing](#working-with-panes));
 - the preset's name;
 - tags: `CMD` in CMD mode, `[zoomed]` while zoomed, `(exited)` once
   its program has ended;
@@ -141,7 +143,6 @@ between buttons; `Enter` or `Space` presses one.
 | --- | --- |
 | `+ <name>` | Add a pane running that preset |
 | `help` | Show the key reference. `Esc`, `?`, `q` or a click outside closes it; `PgUp`/`PgDown` and the wheel scroll it |
-| `theme` | Switch between light and dark |
 | `quit` | Quit 9mux |
 
 ### Title bar (CMD mode)
@@ -226,12 +227,15 @@ to them later. The exception is work 9sh runs on a remote host, which
 keeps running there; see the
 [FAQ](FAQ.md#how-is-9mux-different-from-tmux).
 
-## Colours and theme
-
-9mux guesses whether your terminal has a light or dark background from
-the `COLORFGBG` environment variable, which many terminals set. If it
-isn't set, 9mux assumes dark. Click `theme` to switch if it guessed
-wrong. The choice lasts until you quit.
+## Colours
 
 The control strip and title bars use fixed colours with bold white
-text, so they look the same in either theme.
+text, the same on light and dark terminals. Everything else uses your
+terminal's own text and background colours, and programs in panes draw
+their own.
+
+The border of the help box and the `[scrollback N/M]` tag are slightly
+lighter or darker depending on whether your terminal has a light or
+dark background. 9mux guesses that from the `COLORFGBG` environment
+variable, which many terminals set, and assumes dark if it isn't
+set.
