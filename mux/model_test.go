@@ -80,7 +80,7 @@ func TestControlStripColorDistinctFromPaneTitles(t *testing.T) {
 }
 
 func TestToggleMinimizeFlipsState(t *testing.T) {
-	m := newTestModel(testSpec("a"))
+	m := newTestModel(testSpec("a"), testSpec("b"))
 	id := m.panes[0].id
 	if m.panes[0].minimized {
 		t.Fatal("new pane should start expanded")
@@ -1193,7 +1193,8 @@ func TestClickedRecognizesEnterSpaceAndLeftClick(t *testing.T) {
 func TestMinimizeKeepsProcessAliveAndStatePreserved(t *testing.T) {
 	skipUnlessOnPath(t, "sh")
 	cmd := []string{"sh", "-c", "echo READY; read x; echo GOT:$x"}
-	m := newTestModel(Spec{Title: "test", Argv: cmd})
+	// A second pane in the stack: the last open pane can't be minimized.
+	m := newTestModel(Spec{Title: "test", Argv: cmd}, Spec{Title: "other", Argv: []string{"sh", "-c", "read x"}})
 	id := m.panes[0].id
 
 	app := tui.NewApp(m, 40, 10)
@@ -1822,5 +1823,131 @@ func TestGrownPaneScrollsToItsNewBottom(t *testing.T) {
 			t.Fatalf("zoomed pane's output should reach its bottom, found %q above the last row:\n%s", last, buf.String())
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// ---- minimize: gestures, the "one pane stays open" rule, restore on focus ----
+
+func TestMinimizeGesture(t *testing.T) {
+	arrow := chevronColumn(1)
+	cases := []struct {
+		name string
+		e    input.Event
+		want bool
+	}{
+		{"Enter", input.KeyEvent{Key: input.KeyEnter}, true},
+		{"Space", input.KeyEvent{Rune: ' '}, false},
+		{"click on arrow", input.MouseEvent{X: arrow, Button: input.MouseLeft}, true},
+		{"click on the space after arrow", input.MouseEvent{X: arrow + 1, Button: input.MouseLeft}, true},
+		{"click on title text", input.MouseEvent{X: arrow + 3, Button: input.MouseLeft}, false},
+		{"click on marker", input.MouseEvent{X: 0, Button: input.MouseLeft}, false},
+		{"drag on arrow", input.MouseEvent{X: arrow, Button: input.MouseLeft, Drag: true}, false},
+	}
+	for _, c := range cases {
+		if got := minimizeGesture(c.e, arrow); got != c.want {
+			t.Errorf("%s: minimizeGesture = %v, want %v", c.name, got, c.want)
+		}
+	}
+	if chevronColumn(10) != 2 {
+		t.Errorf("chevronColumn(10) = %d, want 2 (no [N] shown past 9)", chevronColumn(10))
+	}
+}
+
+func TestMinimizeRefusesLastOpenPane(t *testing.T) {
+	single := newTestModel(testSpec("a"))
+	next, _ := single.Update(toggleMinimizeMsg{id: single.panes[0].id})
+	if next.(Model).panes[0].minimized {
+		t.Error("a lone pane must not minimize: the screen would be left blank")
+	}
+
+	m := newTestModel(testSpec("a"), testSpec("b"))
+	next, _ = m.Update(toggleMinimizeMsg{id: m.panes[0].id})
+	m = next.(Model)
+	next, _ = m.Update(toggleMinimizeMsg{id: m.panes[1].id})
+	m = next.(Model)
+	if !m.panes[0].minimized || m.panes[1].minimized {
+		t.Errorf("minimized = %v/%v, want true/false: the stack's last open pane must stay open",
+			m.panes[0].minimized, m.panes[1].minimized)
+	}
+}
+
+func TestClosingLastOpenPaneRestoresAnother(t *testing.T) {
+	m := newTestModel(testSpec("a"), testSpec("b"), testSpec("c"))
+	for _, i := range []int{0, 1} {
+		next, _ := m.Update(toggleMinimizeMsg{id: m.panes[i].id})
+		m = next.(Model)
+	}
+	next, _ := m.Update(closePaneMsg{id: m.panes[2].id})
+	m = next.(Model)
+	open := 0
+	for _, p := range m.panes {
+		if !p.minimized {
+			open++
+		}
+	}
+	if open == 0 {
+		t.Error("closing the only open pane left every remaining pane minimized (blank space)")
+	}
+}
+
+func TestMinimizedFlagClearedOutsideStack(t *testing.T) {
+	m := newTestModel(testSpec("a"), testSpec("b"))
+	next, _ := m.Update(toggleMinimizeMsg{id: m.panes[0].id})
+	m = next.(Model)
+	next, _ = m.Update(closePaneMsg{id: m.panes[1].id})
+	m = next.(Model)
+	if m.panes[0].minimized {
+		t.Error("the only pane left is still flagged minimized")
+	}
+}
+
+func TestTabIntoMinimizedPaneRestoresIt(t *testing.T) {
+	sleeper := []string{"sleep", "100"}
+	skipUnlessOnPath(t, "sleep")
+	m := newTestModel(Spec{Title: "aaa", Argv: sleeper}, Spec{Title: "bbb", Argv: sleeper})
+	app := tui.NewApp(m, 60, 12)
+	defer app.Close()
+	app.SetFocus(paneTitleIndex(m, 0))
+	pressKey(app, input.KeyEvent{Key: input.KeyEnter})
+	forceRenders(app, 1)
+	if !m.panes[0].minimized {
+		t.Fatal("Enter on the title bar should minimize a stacked pane")
+	}
+	pressKey(app, input.KeyEvent{Key: input.KeyTab})
+	forceRenders(app, 2)
+	if m.panes[0].minimized {
+		t.Error("Tab moved focus into a minimized pane's content without restoring it")
+	}
+}
+
+func TestClickOnTitleFocusesWithoutMinimizing(t *testing.T) {
+	sleeper := []string{"sleep", "100"}
+	skipUnlessOnPath(t, "sleep")
+	m := newTestModel(Spec{Title: "aaa", Argv: sleeper}, Spec{Title: "bbb", Argv: sleeper})
+	app := tui.NewApp(m, 60, 12)
+	defer app.Close()
+	forceRenders(app, 1)
+	titleRow := -1
+	for y, line := range strings.Split(app.Buffer().String(), "\n") {
+		if strings.Contains(line, "aaa") {
+			titleRow = y
+			break
+		}
+	}
+	if titleRow < 0 {
+		t.Fatal("no aaa title bar on screen")
+	}
+	pressKey(app, input.MouseEvent{X: chevronColumn(1) + 4, Y: titleRow, Button: input.MouseLeft})
+	forceRenders(app, 1)
+	if m.panes[0].minimized {
+		t.Fatal("clicking a stacked pane's title text minimized it")
+	}
+	if !strings.Contains(app.Buffer().String(), "CMD") {
+		t.Error("clicking a title bar should put it in CMD mode")
+	}
+	pressKey(app, input.MouseEvent{X: chevronColumn(1), Y: titleRow, Button: input.MouseLeft})
+	forceRenders(app, 1)
+	if !m.panes[0].minimized {
+		t.Error("clicking the ▾ arrow should minimize the pane")
 	}
 }
