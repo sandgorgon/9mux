@@ -8,6 +8,13 @@ once a first tagged release is cut.
 
 ## [Unreleased]
 
+### Added
+
+- A pane's title bar shows the window title its program sets, after the
+  preset's name: for example `shell: me@box: ~/src`, kept current as you
+  `cd`, or an editor's file name. Similar panes can now be told apart,
+  even when minimized. Long titles are shortened in the middle.
+
 ### Changed
 
 - Rewrote the documentation for people learning 9mux. The README now
@@ -39,6 +46,13 @@ once a first tagged release is cut.
 
 ### Fixed
 
+- Copying from a program inside a pane now reaches your clipboard. 9sh's
+  `Ctrl+C`/`Alt+C`, and anything else that copies through the terminal
+  (OSC 52: `vim` and `tmux` clipboard setups, ssh), did nothing inside
+  9mux, because the copy never got past 9mux's terminal emulator. 9mux
+  now passes it on to your terminal. Programs can only write the
+  clipboard this way, never read it. This comes from upgrading tui to
+  v0.16.0.
 - Clicking a stacked pane's title bar no longer minimizes it. A click
   on the title bar now only focuses it (CMD mode). To minimize or
   restore, click the `▾`/`▸` arrow or press `Enter`. `Space` no longer

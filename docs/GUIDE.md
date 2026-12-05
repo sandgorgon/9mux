@@ -10,6 +10,7 @@ install it and take a five-minute tour first, see the
 - [Working with panes](#working-with-panes)
 - [Key reference](#key-reference)
 - [Mouse](#mouse)
+- [Copy and paste](#copy-and-paste)
 - [When a program exits](#when-a-program-exits)
 - [Quitting](#quitting)
 - [Colours](#colours)
@@ -40,7 +41,11 @@ title bars.
   to it;
 - in a stack of panes, `▾`, or `▸` when the pane is minimized (see
   [Minimizing](#working-with-panes));
-- the preset's name;
+- the preset's name, then the title the program has set, if any. Many
+  shells set it to `user@host: directory` and keep it current as you
+  `cd`, and editors set it to the file you're editing, so you can tell
+  similar panes apart even when they're minimized. Long titles are
+  shortened in the middle;
 - tags: `CMD` in CMD mode, `[zoomed]` while zoomed, `(exited)` once
   its program has ended;
 - hints for the keys you can press right now.
@@ -208,9 +213,41 @@ Programs that use the mouse themselves, such as `vim` with
 `set mouse=a`, receive clicks inside their pane as usual.
 
 Because 9mux takes the mouse, your terminal's own click-and-drag text
-selection needs a modifier key. In most terminals on Linux that's
-`Shift`, and in iTerm2 and Terminal.app on macOS it's `Option`. Pasting
-works as normal.
+selection needs a modifier key. See [Copy and paste](#copy-and-paste).
+
+## Copy and paste
+
+9mux has no copy mode of its own. Copying is done either by the
+program in the pane or by your terminal.
+
+**Programs that copy for you.** Programs with their own copy command
+work as they would outside 9mux. 9sh's `Ctrl+C` (when nothing is
+running) copies its whole transcript, and `Alt+C` copies what's
+visible. Editors and other tools that copy through the terminal (the
+OSC 52 escape code, used by `vim` and `tmux` clipboard setups and over
+ssh) work too. 9mux passes the copy on to your terminal, which puts it
+on your clipboard. Your terminal has to support OSC 52; most current
+ones do, though some ask you to turn it on.
+
+Programs in a pane can only *write* to your clipboard this way. 9mux
+never lets them read it.
+
+**Selecting with the mouse.** For everything else, use your terminal's
+own selection:
+
+- Hold a modifier key while you drag, because 9mux uses the mouse
+  itself. In most terminals on Linux that's `Shift`, and in iTerm2 and
+  Terminal.app on macOS it's `Option`.
+- Your terminal selects whole lines across the screen. With panes side
+  by side, you'd also pick up the neighbouring pane and the `│`
+  divider. Zoom the pane first (`z` in CMD mode), select, then press
+  `z` again.
+- Your terminal's own scrollback doesn't contain 9mux's panes, because
+  9mux runs on the terminal's alternate screen. To copy earlier output,
+  scroll the pane back first (mouse wheel or `PgUp`), then select.
+
+**Pasting** works as normal: paste with your terminal's usual key or
+menu, and the text goes to the program in the focused pane.
 
 ## When a program exits
 

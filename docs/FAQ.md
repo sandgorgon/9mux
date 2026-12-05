@@ -81,6 +81,11 @@ terminal needs a modifier key to select text: usually `Shift` while you
 drag on Linux, and `Option` in iTerm2 or Terminal.app on macOS. See
 your terminal's documentation if neither works.
 
+If the selection picks up a neighbouring pane, zoom the pane first
+with `z`. In a 9sh pane you can skip selecting altogether: `Alt+C`
+copies what's visible and `Ctrl+C` the whole transcript. The
+[guide](GUIDE.md#copy-and-paste) has the details.
+
 ## I added a preset and it doesn't show up
 
 - Restart 9mux. It reads the config file only at startup.
