@@ -134,9 +134,9 @@ every time, put the `bind` line in 9sh's startup file,
 
 ## Colours look wrong
 
-- **Light and dark are the wrong way round.** Click `theme` on the
-  control strip. 9mux guesses from the `COLORFGBG` environment
-  variable and assumes a dark background when it isn't set.
+- **Pane contents look wrong.** 9mux doesn't change the colours of
+  programs in panes, or of your terminal. Check the program's own
+  colour settings, or how it looks outside 9mux.
 - **WSL and Windows Terminal.** Versions before 0.2.9 lost colour
   changes there, leaving stale highlights. Upgrade.
 - **Colours missing entirely.** 9mux uses 24-bit colour. Use a

@@ -1022,26 +1022,6 @@ func TestPaneExitedMsgMarksExited(t *testing.T) {
 	}
 }
 
-func TestToggleThemeMsgFlipsAppearance(t *testing.T) {
-	m := newTestModel(testSpec("a"))
-	start := m.theme.Appearance
-
-	next, cmd := m.Update(toggleThemeMsg{})
-	if cmd != nil {
-		t.Fatal("toggling the theme should not produce a Cmd")
-	}
-	m = next.(Model)
-	if m.theme.Appearance == start {
-		t.Fatalf("theme.Appearance unchanged after one toggle (still %v)", start)
-	}
-
-	next, _ = m.Update(toggleThemeMsg{})
-	m = next.(Model)
-	if m.theme.Appearance != start {
-		t.Fatalf("theme.Appearance = %v after a second toggle, want back to %v", m.theme.Appearance, start)
-	}
-}
-
 func TestToggleZoomMsgSetsAndClearsZoomedID(t *testing.T) {
 	m := newTestModel(testSpec("a"))
 	m, _ = m.splitPane(m.panes[0].id, layout.Horizontal, testSpec("b"))
@@ -1573,7 +1553,7 @@ func TestZoomHidesControlStripAndAUnzoomsToIt(t *testing.T) {
 	for x := 0; x < 60; x++ {
 		row0 += string(buf.At(x, 0).Rune)
 	}
-	if strings.Contains(row0, "quit") || strings.Contains(row0, "theme") {
+	if strings.Contains(row0, "quit") || strings.Contains(row0, "help") {
 		t.Errorf("control strip still visible while zoomed: %q", row0)
 	}
 	if !strings.Contains(row0, "[zoomed]") {
