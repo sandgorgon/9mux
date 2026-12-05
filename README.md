@@ -31,9 +31,11 @@ Two things set it apart from `tmux` or `screen`:
   server.
 
 9mux is young. It has no detachable sessions: when you quit 9mux, the
-programs in its panes end too. There are no configurable key bindings,
-no status line and no copy mode. See the [FAQ](docs/FAQ.md) for how it
-compares to tmux.
+programs in its panes end too. (With 9sh, work on remote hosts lives on
+the host and survives that; see the
+[FAQ](docs/FAQ.md#how-is-9mux-different-from-tmux).) There are no
+configurable key bindings, no status line and no copy mode. See the
+[FAQ](docs/FAQ.md) for how it compares to tmux.
 
 ## Install
 

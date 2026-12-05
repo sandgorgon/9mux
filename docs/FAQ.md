@@ -7,6 +7,7 @@
 - [I added a preset and it doesn't show up](#i-added-a-preset-and-it-doesnt-show-up)
 - [A pane went red and says (exited)](#a-pane-went-red-and-says-exited)
 - [A browsing pane says connect error](#a-browsing-pane-says-connect-error)
+- [Can I browse a 9sh on another machine?](#can-i-browse-a-9sh-on-another-machine)
 - [Colours look wrong](#colours-look-wrong)
 - [Can I change the key bindings?](#can-i-change-the-key-bindings)
 - [Which platforms does it run on?](#which-platforms-does-it-run-on)
@@ -21,14 +22,34 @@ Both split a terminal into panes that run programs. The differences:
 | Which program a new pane runs | picked by number from your presets | your shell, unless you type a command |
 | Shows which keys work right now | yes, in the focused title bar | no |
 | Browse a 9P server | yes | no |
-| Detach and reattach sessions | no | yes |
+| Detach and reattach sessions | no; with 9sh, remote sessions live on the host instead | yes |
 | Windows (tabs) | no, one screen of panes | yes |
 | Copy mode, search in scrollback | no | yes |
 | Custom key bindings, status line, scripting | no | yes |
 
 9mux is meant to be simple to learn and to work well with 9sh and
-other 9P tools. If you depend on detaching, for example to keep work
-running after you log out of a remote machine, keep using tmux. You can
+other 9P tools.
+
+**What about detaching?** tmux's detach is mostly used to keep work
+running on a remote machine after you disconnect. With 9sh you get
+that without the multiplexer's help, because the work runs in the
+remote host's 9sh, not in 9mux:
+
+- run `9sh -serve -listen :2049` on the host, and keep it running;
+- in a 9sh pane, start a session there with
+  `j := @srv { %htop &pty }` and enter it with `attach(j)`;
+- press `Enter` then `~.` to leave it running;
+- get back in later, from any pane, even after quitting and
+  restarting 9mux, with `attach(/n/srv/jobs/3)`.
+
+9sh's guide covers the setup:
+[working on another machine](https://github.com/sandgorgon/9sh/blob/master/docs/guide.md#10-work-on-another-machine)
+and [9sh in 9mux](https://github.com/sandgorgon/9sh/blob/master/docs/guide.md#11-9sh-in-9mux).
+To watch those remote jobs from a browsing pane, see
+[below](#can-i-browse-a-9sh-on-another-machine).
+
+What 9mux itself can't do is keep *local* programs running after you
+quit it. If you need that, or don't use 9sh, keep using tmux. You can
 run 9mux inside tmux if you like.
 
 ## My keys are going to the wrong place
@@ -91,6 +112,25 @@ that means it was started with `--listen-unix` and the same socket
 path. Then close the pane and open a new one: browsing panes don't
 retry. [BROWSING.md](BROWSING.md#opening-one) has setups that keep the
 path in step for you.
+
+## Can I browse a 9sh on another machine?
+
+Yes, through the 9sh on your own machine. A remote 9sh only accepts
+connections over mutual TLS, which a browsing pane doesn't speak, so
+`browse tcp:` pointed at a remote `9sh -listen` fails with
+`connect error: EOF`. Instead:
+
+1. In your local 9sh, bind the remote host as usual:
+   `bind dial("srv:2049"), /n/srv`.
+2. Start that local 9sh with a socket, for example in a 9mux pane with
+   a companion browse preset (see
+   [CONFIGURATION.md](CONFIGURATION.md#companion-browse-presets)).
+3. In the browsing pane, open `n/`, then `srv/`, then `jobs/`. You get
+   the remote host's job table, and `k` kills jobs there.
+
+A bind made at the prompt only lasts for that 9sh session. To have it
+every time, put the `bind` line in 9sh's startup file,
+`~/.config/9/ns/common.ky`.
 
 ## Colours look wrong
 
