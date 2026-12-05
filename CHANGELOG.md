@@ -8,6 +8,16 @@ once a first tagged release is cut.
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-04
+
+### Changed
+
+- Upgrades tui to v0.17.0, which lets an app set the terminal's window
+  title. 9mux doesn't set one, so nothing changes in 9mux itself; this
+  keeps it on the same tui as 9sh and 9ed. With 9sh v0.22.0, a 9sh
+  pane's title bar now follows 9sh's own title: `9sh` while idle,
+  `9sh: <command>` while something runs.
+
 ## [0.5.0] - 2026-12-04
 
 ### Added

@@ -1,4 +1,4 @@
 github.com/sandgorgon/9p v0.9.1 h1:B7ad35XDC7zzXwa8csHbRXQ8HB4kNUi5a7tqrgmf2R8=
 github.com/sandgorgon/9p v0.9.1/go.mod h1:2Nb790mCwWAbRdWWtH3hCTCqfq8ETAN8DmPZvuC79is=
-github.com/sandgorgon/tui v0.16.0 h1:TqedZAdjNJtHTeHvqd+paoygpvL+haAKLGToDrYnkb4=
-github.com/sandgorgon/tui v0.16.0/go.mod h1:QUNbbETUCwWwSt1Ht6NMmPexXyCa5uKsP1OAVZ03SYo=
+github.com/sandgorgon/tui v0.17.0 h1:w82VtPNlLEcVzCOY/DeatWRbgcuLikNKPW5BDIPDVTw=
+github.com/sandgorgon/tui v0.17.0/go.mod h1:QUNbbETUCwWwSt1Ht6NMmPexXyCa5uKsP1OAVZ03SYo=
