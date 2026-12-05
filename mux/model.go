@@ -153,6 +153,14 @@ type paneState struct {
 	// already fixed (browseCompanion), only its direction is asked.
 	awaitingBrowseSplit bool
 
+	// label is a name the user gave this pane (the title bar's 'l'),
+	// shown in place of programTitle — see displayTitle. editingLabel
+	// is true while the title bar is taking typed text for it, with
+	// labelDraft holding what's been typed so far; see labelEditMsg.
+	label        string
+	editingLabel bool
+	labelDraft   string
+
 	// Exactly one of command/browse is set — see Spec's own doc
 	// comment. command drives paneNode's widget.Terminal branch;
 	// browse drives its browseNode branch (see browse.go).
@@ -846,6 +854,14 @@ func (m Model) update(msg tui.Msg) (tui.Model, tui.Cmd) {
 		if p := m.find(mm.id); p != nil && (p.minimized || m.hasOpenSibling(mm.id)) {
 			p.minimized = !p.minimized
 		}
+	case beginLabelMsg:
+		if p := m.find(mm.id); p != nil {
+			p.editingLabel, p.labelDraft = true, p.label
+		}
+	case labelEditMsg:
+		if p := m.find(mm.id); p != nil && p.editingLabel {
+			editLabel(p, mm.ev)
+		}
 	case paneTitleMsg:
 		if p := m.find(mm.id); p != nil {
 			p.programTitle = mm.title
@@ -1022,12 +1038,10 @@ const maxProgramTitle = 32
 // cut in the middle; control characters are dropped, since they'd
 // corrupt the bar.
 func displayTitle(p *paneState) string {
-	pt := strings.Map(func(r rune) rune {
-		if r < 0x20 || r == 0x7f || (r >= 0x80 && r < 0xa0) {
-			return -1
-		}
-		return r
-	}, strings.TrimSpace(p.programTitle))
+	if p.label != "" {
+		return p.title + ": " + p.label
+	}
+	pt := stripControl(strings.TrimSpace(p.programTitle))
 	if pt == "" || pt == p.title {
 		return p.title
 	}
@@ -1036,6 +1050,62 @@ func displayTitle(p *paneState) string {
 		pt = string(r[:half]) + "…" + string(r[len(r)-(maxProgramTitle-1-half):])
 	}
 	return p.title + ": " + pt
+}
+
+// stripControl drops control characters, which would corrupt a title
+// bar's single row.
+func stripControl(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f || (r >= 0x80 && r < 0xa0) {
+			return -1
+		}
+		return r
+	}, s)
+}
+
+// maxLabel caps a pane label's length, the same budget a program's own
+// title gets (maxProgramTitle).
+const maxLabel = maxProgramTitle
+
+// labelEditMsg is one input event for pane id's label editor (see
+// paneState.editingLabel): typed text or a paste appends, Backspace
+// deletes, Enter saves (an empty label clears it), Esc cancels.
+type labelEditMsg struct {
+	id int
+	ev input.Event
+}
+
+// beginLabelMsg starts editing pane id's label, from its current one.
+type beginLabelMsg struct{ id int }
+
+// editLabel applies one labelEditMsg to p.
+func editLabel(p *paneState, e input.Event) {
+	appendText := func(s string) {
+		s = stripControl(strings.ReplaceAll(strings.ReplaceAll(s, "\r", " "), "\n", " "))
+		r := append([]rune(p.labelDraft), []rune(s)...)
+		if len(r) > maxLabel {
+			r = r[:maxLabel]
+		}
+		p.labelDraft = string(r)
+	}
+	switch ev := e.(type) {
+	case input.PasteEvent:
+		appendText(ev.Text)
+	case input.KeyEvent:
+		switch {
+		case ev.Key == input.KeyEnter:
+			p.label = strings.TrimSpace(p.labelDraft)
+			p.editingLabel, p.labelDraft = false, ""
+		case ev.Key == input.KeyEsc:
+			p.editingLabel, p.labelDraft = false, ""
+		case ev.Key == input.KeyBackspace:
+			if r := []rune(p.labelDraft); len(r) > 0 {
+				p.labelDraft = string(r[:len(r)-1])
+			}
+		case ev.Key == input.KeyNone && ev.Rune != 0 && ev.Mod&(input.ModCtrl|input.ModAlt) == 0:
+			appendText(string(ev.Rune))
+		}
+	}
 }
 
 // minimizeGesture reports whether e asks to minimize or restore a
@@ -1364,6 +1434,8 @@ func (m Model) paneNode(p *paneState, number int, canMinimize bool) tui.Node {
 		label += "  CMD"
 	}
 	switch {
+	case p.editingLabel:
+		label = chevron + p.title + "  label: " + p.labelDraft + "▏  Enter save, Esc cancel"
 	case p.awaitingSplitKind:
 		label += "  split: " + presetHint(m.presets) + " (else cancel)"
 	case p.awaitingBrowseSplit:
@@ -1373,7 +1445,7 @@ func (m Model) paneNode(p *paneState, number int, canMinimize bool) tui.Node {
 		// bar key still works; only the cheat-sheet is trimmed.
 		label += " (z unzoom, a menu)  Esc back"
 	case titleFocused:
-		hint := "x/d/r/z/+/-"
+		hint := "x/d/r/z/l/+/-"
 		if p.browseCompanion != nil {
 			hint += "/b"
 		}
@@ -1431,6 +1503,13 @@ func (m Model) paneNode(p *paneState, number int, canMinimize bool) tui.Node {
 			return m.titleStyle(p, m.paneHasFocus(id))
 		},
 		func(e input.Event) tui.Msg {
+			if p.editingLabel {
+				switch e.(type) {
+				case input.KeyEvent, input.PasteEvent:
+					return labelEditMsg{id: id, ev: e}
+				}
+				return nil
+			}
 			if ke, ok := e.(input.KeyEvent); ok {
 				if p.awaitingSplitKind {
 					if preset, ok := presetForDigit(ke.Rune, m.presets); ok {
@@ -1460,6 +1539,8 @@ func (m Model) paneNode(p *paneState, number int, canMinimize bool) tui.Node {
 					return beginSplitMsg{id: id, dir: layout.Horizontal}
 				case 'z':
 					return toggleZoomMsg{id: id}
+				case 'l':
+					return beginLabelMsg{id: id}
 				case 'b':
 					if p.browseCompanion != nil {
 						return beginBrowseSplitMsg{id: id}
@@ -1582,6 +1663,11 @@ func (m Model) SetFocusedKey(key any) {
 	for _, p := range m.panes {
 		if p.minimized && strings.HasPrefix(s, paneKey(p.id, "")) && s != paneKey(p.id, "title") {
 			p.minimized = false
+		}
+		// Typing a label only makes sense on that pane's own title bar;
+		// focus leaving it (Tab, a click elsewhere) abandons the edit.
+		if p.editingLabel && s != paneKey(p.id, "title") {
+			p.editingLabel, p.labelDraft = false, ""
 		}
 	}
 }
