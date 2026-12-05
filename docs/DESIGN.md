@@ -2,8 +2,9 @@
 
 This is contributor/historical context — why 9mux is shaped the way
 it is, and where its code came from. If you just want to use 9mux, see
-[../README.md](../README.md); for config syntax see
-[CONFIGURATION.md](CONFIGURATION.md).
+the [README](../README.md) and the [user guide](GUIDE.md); for config
+syntax see [CONFIGURATION.md](CONFIGURATION.md); for the browsing pane
+from a user's point of view see [BROWSING.md](BROWSING.md).
 
 ## Design notes
 
@@ -48,7 +49,8 @@ What's built: one native pane kind (`mux/browse.go`) — "browse a 9P
 root" — on the already-independent `github.com/sandgorgon/9p` client
 library, with three renderings: a plain directory listing; a table view
 when a directory's shape structurally matches `/jobs` (keyed on the
-same JSON shape 9sh's `job.Status` writes — see [NUANCES.md](NUANCES.md));
+same JSON shape 9sh's `job.Status` writes — see "How the browsing pane
+works" below);
 and, once 9sh started binding `/session` over plain `dirfs` (9sh's own
 commit `cc1302a`), a session-history table aggregated across its
 day-sharded log files, the same structural-detection treatment.
@@ -91,6 +93,61 @@ worth reading before re-proposing them:
    re-couples the two projects at the module level — 9mux could no
    longer be built or used without 9sh's source, undoing the actual
    point of splitting them apart.
+
+## How the browsing pane works
+
+The user-facing description is in [BROWSING.md](BROWSING.md). This is
+the mechanism behind it.
+
+### Structural detection, not path names
+
+- **Job table.** A directory renders as a job table when its shape
+  matches 9sh's job-control protocol (`job/fs.go`): a `clone` file plus
+  one numerically-named directory per job. Each row comes from that
+  job's `status` file, decoded as the JSON shape `job.Status` writes
+  (`jobStatus` in `mux/browse.go` mirrors it as data only, not a Go
+  import). `k` writes `kill` to the job's `ctl` file.
+- **Session-history table.** A directory whose entries are all regular
+  files named like 9sh's day shards (`session/session.go`'s `dayShard`:
+  `YYYY-MM-DD.nrl`) renders as one aggregated, newest-first table,
+  capped at 200 records (`sessionHistoryLimit`, matching the original
+  `sessionviewer.go`). 9sh serves `/session` over plain `dirfs` since
+  its commit `cc1302a`.
+
+Neither keys off a `/jobs` or `/session` name, so any 9P server shaped
+the same way gets the same treatment.
+
+### No polling; job auto-refresh is the one exception
+
+Real I/O happens only on explicit actions (Enter, Backspace, `r`) —
+the same "a quick glance, not a live dashboard" choice 9sh's removed
+job/namespace viewer panes made, and a cheaper one here since every
+read is a 9P round-trip.
+
+The exception: every non-terminal job (state other than `done`/
+`failed`/`killed`) visible in a job table gets a blocking read on its
+own `wait` file (`job/fs.go`'s `waitFile`, which resolves when the job
+reaches a terminal state, per `job.WaitFor`). Its return triggers
+exactly one fresh listing of that directory. Watches are deduplicated
+(re-listing never starts a second watch for a job already watched) and
+reset when the pane navigates to a different directory. The session
+table has no equivalent: an append-only log has no single "resolves
+once" file to hang a watch on.
+
+Full output tailing (`stdout`/`stderr`/`events`) is a separate, larger
+feature and isn't built.
+
+### Known limitation: watches can't be canceled individually
+
+`p9/client`'s `File.Read` takes no caller-supplied context, so an
+in-flight `wait` read can't be canceled on its own. Navigating away
+before a watched job finishes leaves that watch (one open fid, one
+blocked goroutine) running until the job finishes or the pane's
+connection closes, which unblocks every outstanding watch at once via
+the same `io.Closer` mechanism `widget.Terminal` uses for its pty.
+Bounded, since each watch resolves eventually, but it adds up across
+many directory visits in one long-lived pane. A context-aware read in
+`p9/client` would fix it.
 
 ## Lineage
 

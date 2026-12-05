@@ -41,8 +41,7 @@ type Preset struct {
 // in config as `name = browse unix:/path/to/socket` or
 // `name = browse tcp:host:port` — the same two address shapes 9sh's
 // own remote.Dial dispatches on, reimplemented narrowly here rather
-// than imported, since 9mux never depends on 9sh (see README's "Where
-// this is headed").
+// than imported, since 9mux never depends on 9sh (see docs/DESIGN.md).
 type BrowseTarget struct {
 	Network string
 	Addr    string

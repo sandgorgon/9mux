@@ -1,0 +1,235 @@
+# 9mux user guide
+
+This guide covers everything you do with 9mux once it's running. To
+install it and take a five-minute tour first, see the
+[README](../README.md). For the config file, see
+[CONFIGURATION.md](CONFIGURATION.md).
+
+- [The screen](#the-screen)
+- [Focus and CMD mode](#focus-and-cmd-mode)
+- [Working with panes](#working-with-panes)
+- [Key reference](#key-reference)
+- [Mouse](#mouse)
+- [When a program exits](#when-a-program-exits)
+- [Quitting](#quitting)
+- [Colours and theme](#colours-and-theme)
+
+## The screen
+
+```
+ + shell  + top  help   theme   quit             ← control strip
+▶ [1] shell  CMD (x/d/r/z/+/-) go:n/p/1-9/a  Esc back   ← title bar
+$ ls                                             ← pane content
+...
+  [2] top                                        ← another pane
+  PID USER  %CPU COMMAND
+```
+
+**The control strip** is the top row. It has one `+ <name>` button per
+preset in your config, then `help`, `theme` and `quit`.
+
+**Panes** fill the rest of the screen. Each pane is a title bar with
+its content underneath. Panes side by side are separated by a thin
+grey line. Panes stacked on top of each other are separated by their
+title bars.
+
+**A title bar** shows, from left to right:
+
+- a focus marker: `●`, `▶` or nothing (see below);
+- the pane's number in brackets, `[1]` to `[9]`, which you use to jump
+  to it;
+- the preset's name;
+- tags: `CMD` in CMD mode, `[zoomed]` while zoomed, `(exited)` once
+  its program has ended;
+- hints for the keys you can press right now.
+
+## Focus and CMD mode
+
+Exactly one thing on screen has your keyboard at a time. In a pane,
+that's either its **content** or its **title bar**, and they handle
+keys very differently:
+
+| | Content has focus | Title bar has focus (CMD mode) |
+| --- | --- | --- |
+| Your keys go to | the program in the pane | 9mux, as commands |
+| Marker | `●` | `▶` and a `CMD` tag |
+| Title bar colour | blue | purple |
+| Hint shown | how to get to CMD mode | the command keys, and `Esc back` |
+
+Panes without focus have no marker and no hints. The markers and the
+`CMD` tag mean you never have to rely on telling colours apart.
+
+**To get into CMD mode:**
+
+- from a program pane: press `Ctrl+\`;
+- from a 9P-browsing pane: press `Shift+Tab`;
+- or click the pane's title bar.
+
+**To get out of CMD mode** and back into the same pane's content:
+press `Esc`, `Ctrl+\` or `Tab`, or click the content.
+
+`Ctrl+\` is 9mux's only reserved key while you're typing in a pane.
+Everything else, `Tab` included, reaches your program, so shell
+completion works as normal. Programs that use `Ctrl+\` themselves
+won't receive it inside 9mux. See the [FAQ](FAQ.md#ctrl-is-taken-by-my-program).
+
+## Working with panes
+
+All of these start in CMD mode on a pane's title bar.
+
+**Splitting.** `d` splits the pane downward and `r` splits it to the
+right. The title bar then lists your presets by number, for example
+`split: 1=shell 2=top (else cancel)`. Press a digit to choose one, or
+any other key to cancel. The new pane opens next to the old one, and
+you stay in CMD mode on the old one. Press `n` to move into the new
+pane.
+
+The `+ <name>` buttons on the control strip also add a pane. They
+always split the last pane on screen, alternating between right and
+down, so repeated clicks build a grid.
+
+**Moving between panes.** `n` goes to the next pane and `p` to the
+previous one, wrapping around at the ends. The arrow keys do the same
+(`Right`/`Down` for next, `Left`/`Up` for previous). A digit `1`-`9`
+goes to the pane with that number. All of these land you in the
+target pane's content, ready to type. `a` goes to the control strip
+instead.
+
+**Resizing.** `+` (or `=`, so you don't need Shift) grows the pane and
+`-` shrinks it, taking the space from or giving it to its neighbours
+in the same split. Shrinking stops at a minimum size. To get a pane
+out of the way completely, minimize or close it.
+
+**Minimizing.** In a stack of panes (split with `d`), press `Enter` on
+a title bar, or click it, to collapse that pane down to just its title
+bar. Do it again to restore it. Panes side by side can't be minimized.
+Jumping to a minimized pane restores it.
+
+**Zooming.** `z` makes the pane fill the whole screen, hiding the
+others and the control strip. `z` again puts everything back. While
+zoomed, jumping to another pane moves the zoom to that pane, and `a`
+un-zooms and goes to the control strip.
+
+**Closing.** `x` closes the pane and ends its program. Focus moves to
+the title bar of the pane that takes its place. Closing the last pane
+quits 9mux.
+
+**Browsing a pane's own 9P server.** If a pane's preset has a
+companion browse address (see
+[CONFIGURATION.md](CONFIGURATION.md#companion-browse-presets)), its
+title bar also offers `b`. Press `b`, then `d` or `r` for the
+direction, to open a 9P-browsing pane connected to that pane's own
+server. The [browsing guide](BROWSING.md) explains the rest.
+
+**Scrolling back.** In a program pane, the mouse wheel and
+`PgUp`/`PgDown` scroll back through earlier output, with a
+`[scrollback N/M]` indicator while you're scrolled up. This works
+while the program is at a normal prompt. Full-screen programs such as
+`vim` or `htop`, and programs that use the mouse themselves, receive
+those keys and wheel events instead.
+
+## Key reference
+
+The same list is in 9mux itself: click `help` on the control strip.
+
+### Control strip
+
+Reach it with `a` from any title bar. `Tab` and `Shift+Tab` move
+between buttons; `Enter` or `Space` presses one.
+
+| Button | Action |
+| --- | --- |
+| `+ <name>` | Add a pane running that preset |
+| `help` | Show the key reference. `Esc`, `?`, `q` or a click outside closes it; `PgUp`/`PgDown` and the wheel scroll it |
+| `theme` | Switch between light and dark |
+| `quit` | Quit 9mux |
+
+### Title bar (CMD mode)
+
+| Key | Action |
+| --- | --- |
+| `x` | Close this pane |
+| `d` | Split down, then a digit picks the preset (any other key cancels) |
+| `r` | Split right, then a digit picks the preset |
+| `b` | Only on presets with a companion browse address: then `d` or `r` opens a browsing pane on this pane's 9P server |
+| `z` | Zoom or un-zoom |
+| `+` or `=` | Grow this pane |
+| `-` | Shrink this pane, down to a minimum size |
+| `Enter` or click | Minimize or restore (stacked panes only) |
+| `n`, `Right`, `Down` | Next pane |
+| `p`, `Left`, `Up` | Previous pane |
+| `1`-`9` | Pane with that number |
+| `a` | Control strip |
+| `Esc`, `Ctrl+\`, `Tab` | Back into this pane's content |
+
+### Inside a program pane
+
+| Key | Action |
+| --- | --- |
+| `Ctrl+\` | Go to this pane's title bar (CMD mode) |
+| wheel, `PgUp`/`PgDown` | Scroll back through output (when the program isn't full-screen) |
+| everything else | Sent to the program |
+
+### Inside a 9P-browsing pane
+
+| Key | Action |
+| --- | --- |
+| `Up`/`Down` or click | Move the cursor |
+| `Enter` | Open a directory, or preview a file |
+| `Backspace` | Go up a directory |
+| `r` | Reload the listing |
+| `k` | In a job table: kill the selected job |
+| `Esc` or `Backspace` | Close a file preview |
+| `PgUp`/`PgDown` or wheel | Scroll a file preview |
+| `Shift+Tab` | Go to this pane's title bar (CMD mode) |
+
+## Mouse
+
+9mux turns on mouse support in your terminal:
+
+- click a title bar to put it in CMD mode, or click a stacked pane's
+  title bar to minimize or restore it;
+- click a pane's content to type into it;
+- click a control strip button to press it;
+- click an entry in a browsing pane to select it;
+- scroll with the wheel in a pane, a file preview or the help screen.
+
+Programs that use the mouse themselves, such as `vim` with
+`set mouse=a`, receive clicks inside their pane as usual.
+
+Because 9mux takes the mouse, your terminal's own click-and-drag text
+selection needs a modifier key. In most terminals on Linux that's
+`Shift`, and in iTerm2 and Terminal.app on macOS it's `Option`. Pasting
+works as normal.
+
+## When a program exits
+
+When the program in a pane ends, for example you type `exit` in a
+shell, the pane stays on screen. Its title bar turns red and shows
+`(exited)`, and the last output stays visible so you can read it. The
+pane doesn't restart its program. Close it with `x` in CMD mode, or
+open a new one.
+
+If a preset names a program that isn't installed, its pane shows
+`(exited)` straight away.
+
+## Quitting
+
+Any of these quits 9mux and ends every program running in it:
+
+- click `quit` on the control strip, or press `a` from a title bar,
+  `Tab` to `quit` and press `Enter`;
+- close the last pane with `x`.
+
+9mux has no detach: you can't leave programs running and come back
+to them later.
+
+## Colours and theme
+
+9mux guesses whether your terminal has a light or dark background from
+the `COLORFGBG` environment variable, which many terminals set. If it
+isn't set, 9mux assumes dark. Click `theme` to switch if it guessed
+wrong. The choice lasts until you quit.
+
+The control strip and title bars use fixed colours with bold white
+text, so they look the same in either theme.
