@@ -41,11 +41,12 @@ title bars.
   to it;
 - in a stack of panes, `▾`, or `▸` when the pane is minimized (see
   [Minimizing](#working-with-panes));
-- the preset's name, then the title the program has set, if any. Many
-  shells set it to `user@host: directory` and keep it current as you
-  `cd`, and editors set it to the file you're editing, so you can tell
-  similar panes apart even when they're minimized. Long titles are
-  shortened in the middle;
+- the preset's name, then the pane's label if you've given it one (see
+  [Labelling](#working-with-panes)), or else the title the program has
+  set, if any. Many shells set it to `user@host: directory` and keep it
+  current as you `cd`, and editors set it to the file you're editing,
+  so you can tell similar panes apart even when they're minimized. Long
+  titles are shortened in the middle;
 - tags: `CMD` in CMD mode, `[zoomed]` while zoomed, `(exited)` once
   its program has ended;
 - hints for the keys you can press right now.
@@ -129,6 +130,15 @@ un-zooms and goes to the control strip.
 the title bar of the pane that takes its place. Closing the last pane
 quits 9mux.
 
+**Labelling.** `l` gives the pane a name of your own, shown after the
+preset's name, for example `shell: build`. It replaces the title the
+program sets. Type the label, then press `Enter` to save it or `Esc` to
+cancel. While you're typing, letters are text, not commands, and
+pasting works. Labels can be up to 32 characters. To remove a label,
+press `l`, delete the text and press `Enter`. Moving focus away from
+the title bar while typing (with `Tab` or a click) cancels the edit.
+Labels last until you close the pane or quit 9mux.
+
 **Browsing a pane's own 9P server.** If a pane's preset has a
 companion browse address (see
 [CONFIGURATION.md](CONFIGURATION.md#companion-browse-presets)), its
@@ -167,6 +177,7 @@ between buttons; `Enter` or `Space` presses one.
 | `r` | Split right, then a digit picks the preset |
 | `b` | Only on presets with a companion browse address: then `d` or `r` opens a browsing pane on this pane's 9P server |
 | `z` | Zoom or un-zoom |
+| `l` | Label this pane: type, then `Enter` to save or `Esc` to cancel |
 | `+` or `=` | Grow this pane |
 | `-` | Shrink this pane, down to a minimum size |
 | `Enter`, or click the `▾`/`▸` arrow | Minimize or restore (stacked panes only) |

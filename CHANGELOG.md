@@ -8,6 +8,14 @@ once a first tagged release is cut.
 
 ## [Unreleased]
 
+### Added
+
+- Pane labels. `l` on a title bar lets you name the pane, for example
+  `build`, shown as `shell: build`. A label replaces the title the
+  program sets. `Enter` saves, `Esc` cancels, and saving an empty label
+  removes it. While you type, letters are text rather than commands.
+  Labels last until the pane closes.
+
 ## [0.4.0] - 2026-12-04
 
 ### Added

@@ -542,7 +542,7 @@ func TestTitleBarBKeyOpensBrowseCompanion(t *testing.T) {
 	forceRenders(app, 1)
 	// The command cheat-sheet only shows while the title bar itself has
 	// focus (CMD mode).
-	if buf := app.Buffer().String(); !strings.Contains(buf, "x/d/r/z/+/-/b") {
+	if buf := app.Buffer().String(); !strings.Contains(buf, "x/d/r/z/l/+/-/b") {
 		t.Fatalf("expected the 'b' hint on a pane with a BrowseCompanion:\n%s", buf)
 	}
 	for _, cmd := range app.HandleInput(input.KeyEvent{Rune: 'b'}) {
@@ -591,7 +591,7 @@ func TestTitleBarBKeyIsNoOpWithoutCompanion(t *testing.T) {
 	}
 	forceRenders(app, 1)
 
-	if buf := app.Buffer().String(); strings.Count(buf, "x/d/r/z/+/-") != 1 {
+	if buf := app.Buffer().String(); strings.Count(buf, "x/d/r/z/l/+/-") != 1 {
 		t.Fatalf("'b' should be a no-op without a BrowseCompanion:\n%s", buf)
 	}
 }
@@ -1601,7 +1601,7 @@ func TestTitleShowsWhichFocusStateThePaneIsIn(t *testing.T) {
 		t.Fatal("could not focus pane a's title bar")
 	}
 	buf = app.Buffer().String()
-	for _, want := range []string{"▶ [1]", "CMD", "x/d/r/z/+/-", "Esc back"} {
+	for _, want := range []string{"▶ [1]", "CMD", "x/d/r/z/l/+/-", "Esc back"} {
 		if !strings.Contains(buf, want) {
 			t.Errorf("title focused: missing %q:\n%s", want, buf)
 		}
@@ -1991,4 +1991,121 @@ func TestProgramTitleShowsInTitleBar(t *testing.T) {
 	app := tui.NewApp(m, 80, 8)
 	defer app.Close()
 	waitForText(t, app, "shell: me@box: ~/src", 3*time.Second)
+}
+
+// ---- pane labels ----
+
+// labelApp is two stacked sleeping panes, "aaa" and "bbb", with focus on
+// aaa's title bar.
+func labelApp(t *testing.T) (*tui.App, Model) {
+	t.Helper()
+	sleeper := []string{"sleep", "100"}
+	skipUnlessOnPath(t, "sleep")
+	m := newTestModel(Spec{Title: "aaa", Argv: sleeper}, Spec{Title: "bbb", Argv: sleeper})
+	app := tui.NewApp(m, 90, 12)
+	t.Cleanup(func() { app.Close() })
+	app.SetFocus(paneTitleIndex(m, 0))
+	forceRenders(app, 1)
+	return app, m
+}
+
+func typeText(app *tui.App, s string) {
+	for _, r := range s {
+		pressKey(app, input.KeyEvent{Rune: r})
+	}
+}
+
+func TestLabelTypedTextIsNotCommands(t *testing.T) {
+	app, m := labelApp(t)
+	pressKey(app, input.KeyEvent{Rune: 'l'})
+	forceRenders(app, 1)
+	if !strings.Contains(app.Buffer().String(), "label: ▏") {
+		t.Fatalf("'l' should open the label editor:\n%s", app.Buffer().String())
+	}
+	// x would close the pane and n would move focus, if they were commands.
+	typeText(app, "fix nx")
+	pressKey(app, input.KeyEvent{Key: input.KeyBackspace})
+	pressKey(app, input.KeyEvent{Key: input.KeyEnter})
+	forceRenders(app, 1)
+	if len(m.panes) != 2 {
+		t.Fatal("typing 'x' in the label editor closed a pane")
+	}
+	buf := app.Buffer().String()
+	if !strings.Contains(buf, "aaa: fix n") {
+		t.Errorf("label not shown after Enter:\n%s", buf)
+	}
+	if !strings.Contains(buf, "▶ [1]") {
+		t.Errorf("Enter should leave the title bar in CMD mode:\n%s", buf)
+	}
+}
+
+func TestLabelEscCancelsAndEmptyClears(t *testing.T) {
+	app, m := labelApp(t)
+	pressKey(app, input.KeyEvent{Rune: 'l'})
+	typeText(app, "keep")
+	pressKey(app, input.KeyEvent{Key: input.KeyEnter})
+
+	pressKey(app, input.KeyEvent{Rune: 'l'})
+	typeText(app, "-more")
+	pressKey(app, input.KeyEvent{Key: input.KeyEsc})
+	if m.panes[0].label != "keep" || m.panes[0].editingLabel {
+		t.Fatalf("after Esc: label = %q, editing = %v; want \"keep\", false", m.panes[0].label, m.panes[0].editingLabel)
+	}
+	if !m.titleHasFocus(m.panes[0].id) {
+		t.Error("Esc in the label editor should stay on the title bar, not go into the pane")
+	}
+
+	pressKey(app, input.KeyEvent{Rune: 'l'})
+	for range "keep" {
+		pressKey(app, input.KeyEvent{Key: input.KeyBackspace})
+	}
+	pressKey(app, input.KeyEvent{Key: input.KeyEnter})
+	if m.panes[0].label != "" {
+		t.Errorf("saving an empty label should clear it, got %q", m.panes[0].label)
+	}
+}
+
+func TestLabelPasteAndLengthCap(t *testing.T) {
+	app, m := labelApp(t)
+	pressKey(app, input.KeyEvent{Rune: 'l'})
+	pressKey(app, input.PasteEvent{Text: "two\nlines\x1b"})
+	typeText(app, strings.Repeat("z", 50))
+	pressKey(app, input.KeyEvent{Key: input.KeyEnter})
+	got := m.panes[0].label
+	if !strings.HasPrefix(got, "two lines") || strings.ContainsAny(got, "\n\x1b") {
+		t.Errorf("label = %q, want the paste with its newline as a space and no control characters", got)
+	}
+	if n := len([]rune(got)); n != maxLabel {
+		t.Errorf("label is %d runes, want it capped at %d", n, maxLabel)
+	}
+}
+
+func TestLabelEditAbandonedWhenFocusLeaves(t *testing.T) {
+	app, m := labelApp(t)
+	pressKey(app, input.KeyEvent{Rune: 'l'})
+	typeText(app, "half")
+	pressKey(app, input.KeyEvent{Key: input.KeyTab})
+	forceRenders(app, 1)
+	if m.panes[0].editingLabel || m.panes[0].label != "" {
+		t.Errorf("after Tab away: editing = %v, label = %q; want false, \"\"", m.panes[0].editingLabel, m.panes[0].label)
+	}
+}
+
+func TestLabelReplacesProgramTitleAndSurvivesMinimize(t *testing.T) {
+	p := &paneState{title: "shell", programTitle: "me@box: ~/src", label: "build"}
+	if got := displayTitle(p); got != "shell: build" {
+		t.Errorf("displayTitle = %q, want %q", got, "shell: build")
+	}
+	app, m := labelApp(t)
+	pressKey(app, input.KeyEvent{Rune: 'l'})
+	typeText(app, "build")
+	pressKey(app, input.KeyEvent{Key: input.KeyEnter})
+	pressKey(app, input.KeyEvent{Key: input.KeyEnter}) // minimize
+	forceRenders(app, 1)
+	if !m.panes[0].minimized {
+		t.Fatal("Enter after saving the label should minimize the stacked pane")
+	}
+	if !strings.Contains(app.Buffer().String(), "▸ aaa: build") {
+		t.Errorf("minimized pane should still show its label:\n%s", app.Buffer().String())
+	}
 }

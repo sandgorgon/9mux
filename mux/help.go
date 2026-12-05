@@ -46,6 +46,8 @@ var keybindingHelp = []string{
 	"  b              (presets with a \"<name>.browse =\" line only)",
 	"                 then d/r: open a browsing pane on this pane's",
 	"                 own 9P server",
+	"  l              label this pane: type a name, Enter saves, Esc",
+	"                 cancels, an empty name clears it",
 	"  z              zoom/un-zoom (while zoomed, a un-zooms and goes",
 	"                 to the control strip)",
 	"  + or =  / -    grow / shrink this pane (down to a minimum size)",
