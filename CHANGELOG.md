@@ -8,6 +8,22 @@ once a first tagged release is cut.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-05
+
+### Added
+
+- 9mux sets your terminal's window title to follow the focused pane:
+  `9mux: ` then the pane's name as its title bar shows it, for example
+  `9mux: kyu: 9sh: %make "test"`, or just `9mux` while the control strip
+  has focus. The previous title comes back when 9mux exits. See the
+  [guide](docs/GUIDE.md#the-screen).
+
+### Changed
+
+- Upgrades tui to v0.18.0, whose `WindowTitler` writes the title after
+  each redraw, so it never shows a stale title or flickers on a focus
+  change.
+
 ## [0.5.1] - 2026-12-04
 
 ### Changed

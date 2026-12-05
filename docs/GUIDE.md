@@ -51,6 +51,13 @@ title bars.
   its program has ended;
 - hints for the keys you can press right now.
 
+**Your terminal's window title** follows the focused pane: `9mux:`
+then that pane's name as its title bar shows it, for example
+`9mux: shell: me@box: ~/src` or `9mux: kyu: 9sh: %make "test"`. While
+the control strip has focus it's just `9mux`. When 9mux exits, the
+terminal's previous title comes back (on terminals that keep a title
+stack, which most xterm-compatible ones do).
+
 ## Focus and CMD mode
 
 Exactly one thing on screen has your keyboard at a time. In a pane,

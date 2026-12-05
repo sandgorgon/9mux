@@ -2109,3 +2109,31 @@ func TestLabelReplacesProgramTitleAndSurvivesMinimize(t *testing.T) {
 		t.Errorf("minimized pane should still show its label:\n%s", app.Buffer().String())
 	}
 }
+
+// ---- window title ----
+
+func TestWindowTitleFollowsFocusedPane(t *testing.T) {
+	m := newTestModel(testSpec("aaa"), testSpec("bbb"))
+	a, b := m.panes[0], m.panes[1]
+	check := func(want string) {
+		t.Helper()
+		if got := tui.Model(m).(tui.WindowTitler).WindowTitle(); got != want {
+			t.Errorf("WindowTitle = %q, want %q", got, want)
+		}
+	}
+	check("9mux") // nothing focused yet
+
+	a.programTitle = "vim"
+	b.programTitle = "htop"
+	m.SetFocusedKey(paneKey(a.id, "term"))
+	check("9mux: aaa: vim")
+
+	m.SetFocusedKey(paneKey(b.id, "title")) // a title bar counts too
+	check("9mux: bbb: htop")
+
+	b.label = "monitor"
+	check("9mux: bbb: monitor")
+
+	m.SetFocusedKey("strip-0") // the control strip
+	check("9mux")
+}

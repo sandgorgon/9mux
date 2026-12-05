@@ -724,6 +724,25 @@ func (m Model) Init() tui.Cmd {
 	return tui.Batch(cmds...)
 }
 
+// idleWindowTitle is the window title while no pane has focus (the
+// control strip does).
+const idleWindowTitle = "9mux"
+
+// WindowTitle implements tui.WindowTitler: the real terminal's window
+// title is the focused pane's title-bar name (displayTitle: preset, then
+// its label or its program's own title), or just "9mux" while no pane
+// has focus. tui.App.Run reads it after every redraw, so after
+// SetFocusedKey has seen the latest focus, writes it when it changes,
+// and restores the terminal's previous title when 9mux exits.
+func (m Model) WindowTitle() string {
+	for _, p := range m.panes {
+		if m.paneHasFocus(p.id) {
+			return idleWindowTitle + ": " + displayTitle(p)
+		}
+	}
+	return idleWindowTitle
+}
+
 type toggleMinimizeMsg struct{ id int }
 
 // focusPaneMsg moves keyboard focus into pane id's content — produced
