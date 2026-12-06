@@ -8,6 +8,14 @@ once a first tagged release is cut.
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-05
+
+### Changed
+
+- Upgraded tui to v0.19.0, which adds an undoable app-made edit to
+  `TextArea`. 9mux doesn't use it, so nothing changes in how 9mux
+  behaves.
+
 ## [0.6.0] - 2026-12-05
 
 ### Added
