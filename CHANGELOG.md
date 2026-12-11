@@ -8,6 +8,14 @@ once a first tagged release is cut.
 
 ## [Unreleased]
 
+## [0.6.4] - 2026-12-11
+
+### Changed
+
+- Upgraded tui to v0.20.0. Its new way for an app to own every color is
+  opt-in, and 9mux doesn't use it: panes show their programs in your
+  terminal's own colors, as before.
+
 ## [0.6.3] - 2026-12-11
 
 ### Changed
