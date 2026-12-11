@@ -8,6 +8,14 @@ once a first tagged release is cut.
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-11
+
+### Changed
+
+- Upgraded 9p from v0.9.1 to v0.12.2. The browse pane speaks plain
+  9P2000, which those releases leave unchanged, so nothing changes in
+  how 9mux behaves.
+
 ## [0.6.1] - 2026-12-05
 
 ### Changed
