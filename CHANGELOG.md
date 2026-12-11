@@ -8,6 +8,17 @@ once a first tagged release is cut.
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-11
+
+### Changed
+
+- `9mux -version` reports the module version for a `go install` build
+  instead of `dev`.
+- Upgraded 9p to v0.12.3 and tui to v0.19.1, documentation releases:
+  nothing changes in how 9mux behaves.
+- Added CONTRIBUTING.md, and the README describes the rest of the 9
+  family.
+
 ## [0.6.2] - 2026-12-11
 
 ### Changed

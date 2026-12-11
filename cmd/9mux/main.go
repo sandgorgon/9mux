@@ -30,7 +30,7 @@ func run() int {
 	flag.Parse()
 
 	if *showVersion {
-		fmt.Println("9mux " + version)
+		fmt.Println("9mux " + versionString())
 		return 0
 	}
 
