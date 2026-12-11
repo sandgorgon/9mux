@@ -8,6 +8,8 @@ once a first tagged release is cut.
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-11
+
 ### Changed
 
 - Upgraded 9p from v0.9.1 to v0.12.2. The browse pane speaks plain
