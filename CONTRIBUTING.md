@@ -23,6 +23,10 @@ and reports from real Mac hardware are welcome.
 - A release dates the CHANGELOG's `[Unreleased]` section ("cut
   vX.Y.Z") in a pull request, then an annotated tag `vX.Y.Z` on
   `master` builds the binaries and publishes the release.
+- To try a big change on real machines first, tag a release candidate,
+  `vX.Y.Z-rc.N`, on any branch. It is built and published the same way,
+  but as a pre-release: the last full release stays the latest for everyone
+  else. The CHANGELOG stays under `[Unreleased]` until the full release.
 
 <!-- 9-release-policy:start (the same text is in every 9-family CONTRIBUTING; edit all of them together) -->
 ## When to release
