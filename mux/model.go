@@ -541,35 +541,44 @@ func splitLeaf(n *splitNode, targetPaneID int, dir layout.Direction, newLeaf *sp
 // not 1: 1 is also resizePane's own floor (layout.Fill needs a positive
 // weight to mean anything, and tui's own layout.Split floors Fill's
 // weight at 1 internally too), so a pane starting at the resize floor
-// would make '-' a no-op from the very first press. Starting well above
-// the floor instead gives '-' real headroom before it hits that limit,
-// and '+' symmetric room to grow.
+// would make '-' and '<' no-ops from the very first press. Starting well
+// above the floor instead gives them real headroom before they hit that
+// limit, and '+' and '>' symmetric room to grow.
 const defaultPaneWeight = 4
 
-// resizePane adjusts id's own weight within its direct parent's
-// children by delta, clamped to a minimum of 1 (layout.Fill needs a
-// positive weight to mean anything).
-func (m Model) resizePane(id int, delta int) Model {
-	adjustWeight(m.root, id, delta)
+// resizePane resizes pane id along dir (Vertical: height, Horizontal:
+// width) by adjusting a weight in the nearest split enclosing it that
+// runs along dir. That may be a split further up than id's own parent:
+// widening one pane of a stack widens the whole column it sits in. A
+// no-op if nothing beside (or above/below) id can trade space with it.
+func (m Model) resizePane(id int, dir layout.Direction, delta int) Model {
+	adjustWeight(m.root, id, dir, delta)
 	return m
 }
 
-func adjustWeight(n *splitNode, targetPaneID int, delta int) bool {
+// adjustWeight does resizePane's work on n's subtree: the weight changed
+// is that of the child containing targetPaneID, clamped to a minimum of
+// 1 (layout.Fill needs a positive weight to mean anything). Splits with
+// a single child (see removeLeafFromTree) are passed over, since a
+// weight there has nothing to trade against. Reports whether a split
+// along dir was found.
+func adjustWeight(n *splitNode, targetPaneID int, dir layout.Direction, delta int) bool {
 	if n == nil || n.paneID != 0 {
 		return false
 	}
 	for i, c := range n.children {
-		if c.node.paneID == targetPaneID {
-			w := c.weight + delta
-			if w < 1 {
-				w = 1
-			}
-			n.children[i].weight = w
+		if !subtreeContainsPane(c.node, targetPaneID) {
+			continue
+		}
+		// Deeper splits first, so the nearest one to the pane wins.
+		if adjustWeight(c.node, targetPaneID, dir, delta) {
 			return true
 		}
-		if adjustWeight(c.node, targetPaneID, delta) {
-			return true
+		if n.dir != dir || len(n.children) < 2 {
+			return false
 		}
+		n.children[i].weight = max(c.weight+delta, 1)
+		return true
 	}
 	return false
 }
@@ -782,8 +791,11 @@ type splitPaneMsg struct {
 	dir  layout.Direction
 	spec Spec
 }
+
+// resizePaneMsg grows or shrinks id's pane along dir — see resizePane.
 type resizePaneMsg struct {
 	id    int
+	dir   layout.Direction
 	delta int
 }
 type paneExitedMsg struct {
@@ -868,7 +880,7 @@ func (m Model) update(msg tui.Msg) (tui.Model, tui.Cmd) {
 		}
 		return withTickIfNeeded(next, connectCmdForPane(newPane))
 	case resizePaneMsg:
-		return m.resizePane(mm.id, mm.delta), nil
+		return m.resizePane(mm.id, mm.dir, mm.delta), nil
 	case toggleMinimizeMsg:
 		if p := m.find(mm.id); p != nil && (p.minimized || m.hasOpenSibling(mm.id)) {
 			p.minimized = !p.minimized
@@ -1257,9 +1269,9 @@ func (m Model) childConstraint(c splitChild, canMinimize bool) layout.Constraint
 		}
 	}
 	if c.weight <= 1 {
-		// '-' resize floor (see resizePane/defaultPaneWeight): plain
+		// '-'/'<' resize floor (see resizePane/defaultPaneWeight): plain
 		// Fill(1) has no absolute floor of its own — a sibling growing
-		// enough via its own '+' could still squeeze this pane arbitrarily
+		// enough via its own '+'/'>' could still squeeze this pane arbitrarily
 		// small, well past readable. layout.Min(paneMinCells) behaves
 		// identically to Fill(1) for the proportional-sharing part, so
 		// this is a seamless transition, not a jump — it just adds the
@@ -1270,7 +1282,7 @@ func (m Model) childConstraint(c splitChild, canMinimize bool) layout.Constraint
 	return layout.Fill(c.weight)
 }
 
-// paneMinCells is '-' resize's absolute floor, in cells, along
+// paneMinCells is '-'/'<' resize's absolute floor, in cells, along
 // whichever axis is being squeezed — see childConstraint. A pane (see
 // paneNode) spends one row on its title bar, so the smallest size that
 // still shows any actual content is 1 (title) + 1 (content) along a
@@ -1464,7 +1476,7 @@ func (m Model) paneNode(p *paneState, number int, canMinimize bool) tui.Node {
 		// bar key still works; only the cheat-sheet is trimmed.
 		label += " (z unzoom, a menu)  Esc back"
 	case titleFocused:
-		hint := "x/d/r/z/l/+/-"
+		hint := "x/d/r/z/l/+/-/</>"
 		if p.browseCompanion != nil {
 			hint += "/b"
 		}
@@ -1565,9 +1577,13 @@ func (m Model) paneNode(p *paneState, number int, canMinimize bool) tui.Node {
 						return beginBrowseSplitMsg{id: id}
 					}
 				case '+', '=':
-					return resizePaneMsg{id: id, delta: 1}
+					return resizePaneMsg{id: id, dir: layout.Vertical, delta: 1}
 				case '-':
-					return resizePaneMsg{id: id, delta: -1}
+					return resizePaneMsg{id: id, dir: layout.Vertical, delta: -1}
+				case '>':
+					return resizePaneMsg{id: id, dir: layout.Horizontal, delta: 1}
+				case '<':
+					return resizePaneMsg{id: id, dir: layout.Horizontal, delta: -1}
 				}
 			}
 			if canMinimize && minimizeGesture(e, chevronColumn(number)) {

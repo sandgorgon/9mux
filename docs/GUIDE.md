@@ -19,7 +19,7 @@ install it and take a five-minute tour first, see the
 
 ```
  + shell  + top  help   quit                     ← control strip
-▶ [1] shell  CMD (x/d/r/z/+/-) go:n/p/1-9/a  Esc back   ← title bar
+▶ [1] shell  CMD (x/d/r/z/l/+/-/</>) go:n/p/1-9/a  Esc back   ← title bar
 $ ls                                             ← pane content
 ...
   [2] top                                        ← another pane
@@ -110,10 +110,18 @@ goes to the pane with that number. All of these land you in the
 target pane's content, ready to type. `a` goes to the control strip
 instead.
 
-**Resizing.** `+` (or `=`, so you don't need Shift) grows the pane and
-`-` shrinks it, taking the space from or giving it to its neighbours
-in the same split. Shrinking stops at a minimum size. To get a pane
-out of the way completely, minimize or close it.
+**Resizing.** `+` (or `=`, so you don't need Shift) makes the pane
+taller and `-` makes it shorter. `>` makes it wider and `<` narrower.
+The space comes from, or goes to, the panes next to it in that
+direction, so a key does nothing when there are none: two stacked
+panes that fill the screen can't get wider.
+
+When the pane is part of a larger group, the whole group resizes. For
+example, with one pane on the left and a stack of two on the right, `>`
+on either stacked pane widens the whole right-hand column.
+
+Shrinking stops at a minimum size. To get a pane out of the way
+completely, minimize or close it.
 
 **Minimizing.** In a stack of panes (split with `d`), press `Enter` on
 a title bar, or click its `▾` arrow, to collapse that pane down to just
@@ -185,8 +193,10 @@ between buttons; `Enter` or `Space` presses one.
 | `b` | Only on presets with a companion browse address: then `d` or `r` opens a browsing pane on this pane's 9P server |
 | `z` | Zoom or un-zoom |
 | `l` | Label this pane: type, then `Enter` to save or `Esc` to cancel |
-| `+` or `=` | Grow this pane |
-| `-` | Shrink this pane, down to a minimum size |
+| `+` or `=` | Make this pane taller |
+| `-` | Make this pane shorter, down to a minimum size |
+| `>` | Make this pane (or the column it's in) wider |
+| `<` | Make this pane (or the column it's in) narrower, down to a minimum size |
 | `Enter`, or click the `▾`/`▸` arrow | Minimize or restore (stacked panes only) |
 | `n`, `Right`, `Down` | Next pane |
 | `p`, `Left`, `Up` | Previous pane |

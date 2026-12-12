@@ -87,8 +87,8 @@ number, `[1]`, `[2]`, …, and pressing that digit in CMD mode jumps
 straight there.
 
 **4. Zoom and resize.** In CMD mode, **`z`** makes a pane fill the
-screen and `z` again puts it back. **`+`** and **`-`** grow and shrink
-it.
+screen and `z` again puts it back. **`+`** and **`-`** make
+it taller and shorter, **`>`** and **`<`** wider and narrower.
 
 **5. Close and quit.** In CMD mode, **`x`** closes a pane. Closing the
 last one quits 9mux. You can also click `quit` in the top row.

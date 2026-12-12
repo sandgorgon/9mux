@@ -8,6 +8,18 @@ once a first tagged release is cut.
 
 ## [Unreleased]
 
+### Breaking
+
+- `+` and `-` now only change a pane's height. To change the width of
+  side-by-side panes, use the new `>` and `<` instead. For a pane in a
+  side-by-side row, `+` and `-` now resize the whole row.
+
+### Added
+
+- `>` and `<` in CMD mode make a pane wider and narrower. In a stack,
+  they resize the whole column the stack sits in, which no key could do
+  from a stacked pane before.
+
 ## [0.6.4] - 2026-12-11
 
 ### Changed

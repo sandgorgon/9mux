@@ -439,14 +439,14 @@ func TestResizeAdjustsWeightAndClamps(t *testing.T) {
 	m = next.(Model)
 	row := m.root.children[0].node
 
-	next, _ = m.Update(resizePaneMsg{id: id, delta: 3})
+	next, _ = m.Update(resizePaneMsg{id: id, dir: layout.Horizontal, delta: 3})
 	m = next.(Model)
 	row = m.root.children[0].node
 	if want := defaultPaneWeight + 3; row.children[0].weight != want {
 		t.Fatalf("weight after +3 = %d, want %d (started at defaultPaneWeight=%d)", row.children[0].weight, want, defaultPaneWeight)
 	}
 
-	next, _ = m.Update(resizePaneMsg{id: id, delta: -10})
+	next, _ = m.Update(resizePaneMsg{id: id, dir: layout.Horizontal, delta: -10})
 	m = next.(Model)
 	row = m.root.children[0].node
 	if row.children[0].weight != 1 {
@@ -474,11 +474,70 @@ func TestResizingASmallerPaneBelowItsStartingWeightWorks(t *testing.T) {
 	row := m.root.children[0].node
 	startWeight := row.children[0].weight
 
-	next, _ = m.Update(resizePaneMsg{id: id, delta: -1})
+	next, _ = m.Update(resizePaneMsg{id: id, dir: layout.Horizontal, delta: -1})
 	m = next.(Model)
 	row = m.root.children[0].node
 	if row.children[0].weight >= startWeight {
-		t.Fatalf("weight after one '-' = %d, want less than the starting weight %d", row.children[0].weight, startWeight)
+		t.Fatalf("weight after one '<' = %d, want less than the starting weight %d", row.children[0].weight, startWeight)
+	}
+}
+
+// TestResizeKeysPickTheSplitAlongTheirAxis presses the real keys on B's
+// title bar in the layout A | (B / C): height keys trade with C inside
+// the stack, width keys resize the whole column against A.
+func TestResizeKeysPickTheSplitAlongTheirAxis(t *testing.T) {
+	const d = defaultPaneWeight
+	cases := []struct {
+		key           rune
+		column, stack int // weight of the (B / C) column in its row, and of B in the stack
+	}{
+		{'+', d, d + 1},
+		{'=', d, d + 1},
+		{'-', d, d - 1},
+		{'>', d + 1, d},
+		{'<', d - 1, d},
+	}
+	for _, c := range cases {
+		t.Run(string(c.key), func(t *testing.T) {
+			m := newTestModel(testSpec("a"))
+			m, b := m.splitPane(m.panes[0].id, layout.Horizontal, testSpec("b"))
+			m, _ = m.splitPane(b.id, layout.Vertical, testSpec("c"))
+			app := tui.NewApp(m, 80, 24)
+			defer app.Close()
+			app.SetFocus(paneTitleIndex(m, 1))
+			pressKey(app, input.KeyEvent{Rune: c.key})
+
+			row := m.root.children[0].node
+			stack := row.children[1].node
+			if got := row.children[1].weight; got != c.column {
+				t.Errorf("column weight = %d, want %d", got, c.column)
+			}
+			if got := stack.children[0].weight; got != c.stack {
+				t.Errorf("B's weight in its stack = %d, want %d", got, c.stack)
+			}
+			if a, cc := row.children[0].weight, stack.children[1].weight; a != d || cc != d {
+				t.Errorf("A and C weights = %d, %d, want both unchanged at %d", a, cc, d)
+			}
+		})
+	}
+}
+
+// TestResizeWithoutANeighbourAlongTheAxisDoesNothing: a change nobody
+// can see mustn't be stored either, or it would surface as a lopsided
+// layout once a neighbour does appear.
+func TestResizeWithoutANeighbourAlongTheAxisDoesNothing(t *testing.T) {
+	m := newTestModel(testSpec("a"))
+	id := m.panes[0].id
+	m = m.resizePane(id, layout.Vertical, 1)
+	m = m.resizePane(id, layout.Horizontal, 1)
+	if got := m.root.children[0].weight; got != defaultPaneWeight {
+		t.Errorf("lone pane's weight = %d, want %d", got, defaultPaneWeight)
+	}
+
+	m, _ = m.splitPane(id, layout.Vertical, testSpec("b"))
+	m = m.resizePane(id, layout.Horizontal, 1)
+	if got := m.root.children[0].node.children[0].weight; got != defaultPaneWeight {
+		t.Errorf("stacked pane's weight after a width change = %d, want %d", got, defaultPaneWeight)
 	}
 }
 
@@ -542,7 +601,7 @@ func TestTitleBarBKeyOpensBrowseCompanion(t *testing.T) {
 	forceRenders(app, 1)
 	// The command cheat-sheet only shows while the title bar itself has
 	// focus (CMD mode).
-	if buf := app.Buffer().String(); !strings.Contains(buf, "x/d/r/z/l/+/-/b") {
+	if buf := app.Buffer().String(); !strings.Contains(buf, "x/d/r/z/l/+/-/</>/b") {
 		t.Fatalf("expected the 'b' hint on a pane with a BrowseCompanion:\n%s", buf)
 	}
 	for _, cmd := range app.HandleInput(input.KeyEvent{Rune: 'b'}) {
@@ -591,7 +650,7 @@ func TestTitleBarBKeyIsNoOpWithoutCompanion(t *testing.T) {
 	}
 	forceRenders(app, 1)
 
-	if buf := app.Buffer().String(); strings.Count(buf, "x/d/r/z/l/+/-") != 1 {
+	if buf := app.Buffer().String(); strings.Count(buf, "x/d/r/z/l/+/-/</>") != 1 {
 		t.Fatalf("'b' should be a no-op without a BrowseCompanion:\n%s", buf)
 	}
 }
@@ -1601,7 +1660,7 @@ func TestTitleShowsWhichFocusStateThePaneIsIn(t *testing.T) {
 		t.Fatal("could not focus pane a's title bar")
 	}
 	buf = app.Buffer().String()
-	for _, want := range []string{"▶ [1]", "CMD", "x/d/r/z/l/+/-", "Esc back"} {
+	for _, want := range []string{"▶ [1]", "CMD", "x/d/r/z/l/+/-/</>", "Esc back"} {
 		if !strings.Contains(buf, want) {
 			t.Errorf("title focused: missing %q:\n%s", want, buf)
 		}
